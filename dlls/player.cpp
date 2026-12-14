@@ -110,6 +110,8 @@ TYPEDESCRIPTION	CBasePlayer::m_playerSaveData[] =
 	DEFINE_FIELD( CBasePlayer, m_iExtraSoundTypes, FIELD_INTEGER ),
 	DEFINE_FIELD( CBasePlayer, m_iWeaponFlash, FIELD_INTEGER ),
 	DEFINE_FIELD( CBasePlayer, m_fLongJump, FIELD_BOOLEAN ),
+	DEFINE_FIELD( CBasePlayer, m_flPs2JumpTime, FIELD_TIME ),
+	DEFINE_FIELD( CBasePlayer, m_fPs2DoubleJump, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CBasePlayer, m_fInitHUD, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CBasePlayer, m_tbdPrev, FIELD_TIME ),
 
@@ -1648,6 +1650,10 @@ void CBasePlayer::Jump()
 		return;
 	}
 
+	// PS2-style double-tap long jump: a fresh jump from the ground rearms it
+	if( FBitSet( pev->flags, FL_ONGROUND ) )
+		m_fPs2DoubleJump = FALSE;
+
 	// jump velocity is sqrt( height * gravity * 2)
 
 	// If this isn't the first frame pressing the jump button, break out.
@@ -1656,6 +1662,26 @@ void CBasePlayer::Jump()
 
 	if( !( pev->flags & FL_ONGROUND ) || !pev->groundentity )
 	{
+		// PS2/Gearbox: a second tap of jump in mid-air fires the Long Jump
+		// module. The game library owns the m_fLongJump check, so the module
+		// is never granted by the engine itself.
+		if( CVAR_GET_FLOAT( "sv_ps2_doublejump" ) != 0.0f &&
+			m_fLongJump && !m_fPs2DoubleJump &&
+			( gpGlobals->time - m_flPs2JumpTime ) > 0.05f &&
+			( gpGlobals->time - m_flPs2JumpTime ) <= 0.50f )
+		{
+			// same vector math as the Gearbox code: no flattening of the
+			// view direction, the vertical component is overwritten below
+			UTIL_MakeVectors( pev->angles );
+
+			m_fPs2DoubleJump = TRUE;
+			pev->velocity = gpGlobals->v_forward * 560.0f;	// PLAYER_LONGJUMP_SPEED * 1.6
+			pev->velocity.z = 299.0f;			// sqrt( 2 * 800 * 56 )
+			pev->punchangle.x = -5;
+			SetAnimation( PLAYER_SUPERJUMP );
+			EMIT_SOUND( ENT( pev ), CHAN_ITEM, "weapons/xbow_hit1.wav", 1, ATTN_NORM );
+		}
+
 		return;
 	}
 
@@ -1665,6 +1691,10 @@ void CBasePlayer::Jump()
 	// ClearBits( pev->flags, FL_ONGROUND );		// don't stairwalk
 
 	SetAnimation( PLAYER_JUMP );
+
+	// first jump from the ground starts the PS2 double-tap window
+	m_flPs2JumpTime = gpGlobals->time;
+	m_fPs2DoubleJump = FALSE;
 
 	if( m_fLongJump &&
 		( pev->button & IN_DUCK ) &&
@@ -2927,6 +2957,8 @@ void CBasePlayer::Spawn( void )
 	m_bitsDamageType = 0;
 	m_afPhysicsFlags = 0;
 	m_fLongJump = FALSE;// no longjump module. 
+	m_flPs2JumpTime = 0.0f;
+	m_fPs2DoubleJump = FALSE;
 
 	g_engfuncs.pfnSetPhysicsKeyValue( edict(), "slj", "0" );
 	g_engfuncs.pfnSetPhysicsKeyValue( edict(), "hl", "1" );

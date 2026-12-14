@@ -427,6 +427,7 @@ void CHud::Init( void )
 	m_AmmoSecondary.Init();
 	m_TextMessage.Init();
 	m_StatusIcons.Init();
+	m_Crouch.Init();
 	GetClientVoiceMgr()->Init(&g_VoiceStatusHelper, (vgui::Panel**)&gViewPort);
 
 	m_MOTD.Init();
@@ -622,6 +623,7 @@ void CHud::VidInit( void )
 	m_AmmoSecondary.VidInit();
 	m_TextMessage.VidInit();
 	m_StatusIcons.VidInit();
+	m_Crouch.VidInit();
 	GetClientVoiceMgr()->VidInit();
 	m_MOTD.VidInit();
 	m_Scoreboard.VidInit();

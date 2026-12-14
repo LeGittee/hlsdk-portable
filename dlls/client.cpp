@@ -823,6 +823,8 @@ void ClientPrecache( void )
 	// setup precaches always needed
 	PRECACHE_SOUND( "player/sprayer.wav" );			// spray paint sound for PreAlpha
 
+	PRECACHE_SOUND( "weapons/xbow_hit1.wav" );		// PS2 double-tap long jump
+
 	// PRECACHE_SOUND( "player/pl_jumpland2.wav" );		// UNDONE: play 2x step sound
 
 	PRECACHE_SOUND( "player/pl_fallpain2.wav" );

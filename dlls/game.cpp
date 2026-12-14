@@ -470,6 +470,7 @@ cvar_t	sk_player_leg3	= { "sk_player_leg3","1" };
 
 cvar_t sv_pushable_fixed_tick_fudge = { "sv_pushable_fixed_tick_fudge", "15" };
 cvar_t sv_busters = { "sv_busters", "0" };
+cvar_t sv_ps2_doublejump = { "sv_ps2_doublejump", "1", FCVAR_ARCHIVE };
 
 // Register your console variables here
 // This gets called one time when the game is initialied
@@ -909,6 +910,11 @@ void GameDLLInit( void )
 // END REGISTER CVARS FOR SKILL LEVEL STUFF
 
 	CVAR_REGISTER( &sv_pushable_fixed_tick_fudge );
+
+	// the engine may already provide this archived cvar for the menu, don't
+	// register a second copy in that case
+	if( CVAR_GET_POINTER( "sv_ps2_doublejump" ) == NULL )
+		CVAR_REGISTER( &sv_ps2_doublejump );
 
 	SERVER_COMMAND( "exec skill.cfg\n" );
 }

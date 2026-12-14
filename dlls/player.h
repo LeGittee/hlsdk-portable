@@ -165,6 +165,8 @@ public:
 
 	BOOL			m_fNoPlayerSound;	// a debugging feature. Player makes no sound if this is true. 
 	BOOL			m_fLongJump; // does this player have the longjump module?
+	float			m_flPs2JumpTime;	// PS2 double-tap long jump: time of the last ground jump
+	BOOL			m_fPs2DoubleJump;	// PS2 double-tap long jump: already used for this jump
 
 	float       m_tSneaking;
 	int			m_iUpdateTime;		// stores the number of frame ticks before sending HUD update messages

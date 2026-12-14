@@ -80,6 +80,7 @@ set (CLDLL_SOURCES
 	ammo_secondary.cpp
 	ammohistory.cpp
 	battery.cpp
+	crouch.cpp
 	cdll_int.cpp
 	com_weapons.cpp
 	death.cpp

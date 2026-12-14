@@ -65,6 +65,14 @@ typedef struct cvar_s cvar_t;
 #define HUD_ACTIVE	1
 #define HUD_INTERMISSION 2
 
+#ifndef HIDEHUD_WEAPONS
+#define HIDEHUD_WEAPONS		( 1<<0 )
+#define HIDEHUD_FLASHLIGHT	( 1<<1 )
+#define HIDEHUD_ALL		( 1<<2 )
+#define HIDEHUD_HEALTH		( 1<<3 )
+#endif
+
+
 #define MAX_PLAYER_NAME_LENGTH		32
 
 #define	MAX_MOTD_LENGTH				1536
@@ -533,6 +541,26 @@ private:
 //
 //-----------------------------------------------------
 //
+class CHudCrouch : public CHudBase
+{
+public:
+	int Init( void );
+	int VidInit( void );
+	int Draw( float flTime );
+	void Reset( void );
+
+private:
+	enum { STATE_STAND = 0, STATE_RUN, STATE_CROUCH, STATE_JUMP, STATE_COUNT = 4 };
+
+	HSPRITE m_hSprites[STATE_COUNT];
+	wrect_t *m_prcSprites[STATE_COUNT];
+	int m_iState;
+	bool m_bHasJump;
+};
+
+//
+//-----------------------------------------------------
+//
 class CHud
 {
 private:
@@ -620,6 +648,7 @@ public:
 	CHudStatusIcons m_StatusIcons;
 	CHudScoreboard	m_Scoreboard;
 	CHudMOTD	m_MOTD;
+	CHudCrouch	m_Crouch;
 
 	void Init( void );
 	void VidInit( void );
