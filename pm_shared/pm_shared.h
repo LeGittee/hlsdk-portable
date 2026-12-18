@@ -16,6 +16,14 @@
 #if !defined(PM_SHARED_H)
 #define PM_SHARED_H
 
+// PS2 long jump sound. The optional Blueprint Shift sample is only played when
+// the game DLL finds it on disk and precaches it; the flag is passed to both
+// the server and the predicted client through the "pslj" physics key.
+#define PS2_LONG_JUMP_SOUND_FILE	"sound/player/pl_long_jump.wav"
+#define PS2_LONG_JUMP_SOUND		"player/pl_long_jump.wav"
+#define PS2_LONG_JUMP_FALLBACK		"weapons/xbow_fire1.wav"
+#define PS2_LONG_JUMP_PHYSKEY		"pslj"
+
 char *PM_memfgets( byte *pMemFile, int fileSize, int *pFilePos, char *pBuffer, int bufferSize );
 void PM_Init( struct playermove_s *ppmove );
 void PM_Move( struct playermove_s *ppmove, int server );

@@ -823,7 +823,14 @@ void ClientPrecache( void )
 	// setup precaches always needed
 	PRECACHE_SOUND( "player/sprayer.wav" );			// spray paint sound for PreAlpha
 
-	PRECACHE_SOUND( "weapons/xbow_hit1.wav" );		// PS2 double-tap long jump
+	// Long jump: use the real PS2 sample only when it is installed, otherwise
+	// keep the PC sound. Always precache the fallback so predicted movement and
+	// the server emission never reference an unregistered sample.
+	PRECACHE_SOUND( PS2_LONG_JUMP_FALLBACK );
+	if( g_engfuncs.pfnGetFileSize( PS2_LONG_JUMP_SOUND_FILE ) > 0 )
+		PRECACHE_SOUND( PS2_LONG_JUMP_SOUND );
+
+	PRECACHE_SOUND( "weapons/xbow_hit1.wav" );		// crossbow impact
 
 	// PRECACHE_SOUND( "player/pl_jumpland2.wav" );		// UNDONE: play 2x step sound
 

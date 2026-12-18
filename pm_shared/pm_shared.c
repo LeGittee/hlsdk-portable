@@ -2663,6 +2663,17 @@ void PM_Jump( void )
 			}
 
 			pmove->velocity[2] = sqrt( 2.0f * 800.0f * 56.0f );
+
+			// PS2 plays pl_long_jump.wav on a real long jump. Use it only when
+			// the game DLL found and precached the optional asset; otherwise
+			// fall back to the PC sample. The server callback filters the
+			// client copy, while prediction plays it locally.
+			if( !( pmove->flags & FL_FROZEN ))
+			{
+				const char *pszLongJumpSound = atoi( pmove->PM_Info_ValueForKey( pmove->physinfo, PS2_LONG_JUMP_PHYSKEY )) != 0
+					? PS2_LONG_JUMP_SOUND : PS2_LONG_JUMP_FALLBACK;
+				pmove->PM_PlaySound( CHAN_ITEM, pszLongJumpSound, 1.0f, ATTN_NORM, 0, PITCH_NORM );
+			}
 		}
 		else
 		{

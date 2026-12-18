@@ -55,6 +55,25 @@ extern edict_t *EntSelectSpawnPoint( CBaseEntity *pPlayer );
 // the world node graph
 extern CGraph WorldGraph;
 
+// The PS2 long jump wav is optional. Only use it when it is really installed,
+// so the prediction code (through the "pslj" physinfo key) and the server pick
+// exactly the same sample that was precached for the clients.
+static bool PS2_HasLongJumpSound( void )
+{
+	return g_engfuncs.pfnGetFileSize( PS2_LONG_JUMP_SOUND_FILE ) > 0;
+}
+
+static const char *PS2_LongJumpSound( void )
+{
+	return PS2_HasLongJumpSound() ? PS2_LONG_JUMP_SOUND : PS2_LONG_JUMP_FALLBACK;
+}
+
+static void PS2_SetLongJumpSoundPhysKey( CBasePlayer *pPlayer )
+{
+	g_engfuncs.pfnSetPhysicsKeyValue( pPlayer->edict(), PS2_LONG_JUMP_PHYSKEY,
+		PS2_HasLongJumpSound() ? "1" : "0" );
+}
+
 //----------------------------------------------------
 // PS2 target lock-on marker (4-corner vertical billboard)
 //----------------------------------------------------
@@ -1828,7 +1847,7 @@ void CBasePlayer::Jump()
 			pev->velocity.z = 299.0f;			// sqrt( 2 * 800 * 56 )
 			pev->punchangle.x = -5;
 			SetAnimation( PLAYER_SUPERJUMP );
-			EMIT_SOUND( ENT( pev ), CHAN_ITEM, "weapons/xbow_hit1.wav", 1, ATTN_NORM );
+			EMIT_SOUND( ENT( pev ), CHAN_ITEM, PS2_LongJumpSound(), 1, ATTN_NORM );
 		}
 
 		return;
@@ -3123,6 +3142,7 @@ void CBasePlayer::Spawn( void )
 	g_engfuncs.pfnSetPhysicsKeyValue( edict(), "hl", "1" );
 	g_engfuncs.pfnSetPhysicsKeyValue( edict(), "fr", "1" );
 	g_engfuncs.pfnSetPhysicsKeyValue( edict(), "bj", bhopcap.value ? "0" : "1" );
+	PS2_SetLongJumpSoundPhysKey( this );
 
 	pev->fov = m_iFOV = 0;// init field of view.
 	m_iClientFOV = -1; // make sure fov reset is sent
@@ -3490,6 +3510,7 @@ int CBasePlayer::Restore( CRestore &restore )
 	{
 		g_engfuncs.pfnSetPhysicsKeyValue( edict(), "slj", "0" );
 	}
+	PS2_SetLongJumpSoundPhysKey( this );
 
 	RenewItems();
 
