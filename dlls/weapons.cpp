@@ -795,7 +795,10 @@ int CBasePlayerWeapon::UpdateClientData( CBasePlayer *pPlayer )
 	int state = 0;
 	if( pPlayer->m_pActiveItem == this )
 	{
-		if( pPlayer->m_fOnTarget )
+		// PS2 lock-on: never switch to the auto-aim crosshair sprite while locked.
+		if( pPlayer->m_hTargetedEnemy != NULL )
+			state = 1;
+		else if( pPlayer->m_fOnTarget )
 			state = WEAPON_IS_ONTARGET;
 		else
 			state = 1;

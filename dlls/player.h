@@ -168,6 +168,16 @@ public:
 	float			m_flPs2JumpTime;	// PS2 double-tap long jump: time of the last ground jump
 	BOOL			m_fPs2DoubleJump;	// PS2 double-tap long jump: already used for this jump
 
+	EHANDLE			m_hTargetedEnemy;	// PS2 lock-on target
+	EHANDLE			m_hTargetSpots[4];	// PS2 lock-on marker entities (4 corners)
+	float			m_flTargetLostTime;	// grace timer when target briefly not visible
+	bool			m_bHasTargetBracket;	// PS2 lock-on: bracket.spr available
+	bool			m_bPs2TargetSent;	// PS2 lock-on: client has active target data
+
+	void Ps2AcquireTarget( void );
+	void Ps2TrackTarget( void );
+	void Ps2ReleaseTarget( void );
+
 	float       m_tSneaking;
 	int			m_iUpdateTime;		// stores the number of frame ticks before sending HUD update messages
 	int			m_iClientHealth;	// the health currently known by the client.  If this changes, send a new

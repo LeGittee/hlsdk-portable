@@ -29,7 +29,35 @@ extern TEMPENTITY *pFlare;	// Vit_amiN
 
 extern float g_lastFOV;			// Vit_amiN
 
+extern void PS2_SetTargetLockData( float x, float y, float bottomZ, float topZ );
+extern void PS2_ClearTargetLock( void );
+
 /// USER-DEFINED SERVER MESSAGE HANDLERS
+
+int CHud::MsgFunc_Ps2Target( const char *pszName, int iSize, void *pbuf )
+{
+	if( iSize < 9 )
+	{
+		PS2_ClearTargetLock();
+		return 1;
+	}
+
+	BEGIN_READ( pbuf, iSize );
+	int iActive = READ_BYTE();
+	if( !iActive )
+	{
+		PS2_ClearTargetLock();
+		return 1;
+	}
+
+	float flX = READ_COORD();
+	float flY = READ_COORD();
+	float flBottomZ = READ_COORD();
+	float flTopZ = READ_COORD();
+	PS2_SetTargetLockData( flX, flY, flBottomZ, flTopZ );
+
+	return 1;
+}
 
 int CHud::MsgFunc_ResetHUD( const char *pszName, int iSize, void *pbuf )
 {
@@ -55,6 +83,8 @@ int CHud::MsgFunc_ResetHUD( const char *pszName, int iSize, void *pbuf )
 	m_iFOV = 0;	// default_fov
 	g_lastFOV = 0.0f;
 	m_inScope = false;
+
+	PS2_ClearTargetLock();
 
 	return 1;
 }

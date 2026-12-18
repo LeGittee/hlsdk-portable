@@ -55,6 +55,151 @@ extern edict_t *EntSelectSpawnPoint( CBaseEntity *pPlayer );
 // the world node graph
 extern CGraph WorldGraph;
 
+//----------------------------------------------------
+// PS2 target lock-on marker (4-corner vertical billboard)
+//----------------------------------------------------
+class CTargetSpot : public CPointEntity
+{
+public:
+	void Spawn( void );
+	void Precache( void );
+	void EXPORT TrackThink( void );
+
+	void SetTarget( CBaseEntity *pTarget ) { m_hTarget = pTarget; }
+	void SetOwner( CBaseEntity *pOwner ) { m_hOwner = pOwner; }
+	void SetCorner( int corner ) { m_iCorner = corner; }
+	void SetLockTime( float t ) { m_flLockTime = t; }
+
+	virtual int ObjectCaps( void ) { return CPointEntity::ObjectCaps() & ~FCAP_ACROSS_TRANSITION; }
+
+private:
+	EHANDLE m_hTarget;
+	EHANDLE m_hOwner;
+	int m_iCorner;
+	float m_flLockTime;
+};
+
+LINK_ENTITY_TO_CLASS( targeting_spot, CTargetSpot )
+
+void CTargetSpot::Precache( void )
+{
+	if( g_engfuncs.pfnGetFileSize( "sprites/bracket.spr" ) > 0 )
+		PRECACHE_MODEL( "sprites/bracket.spr" );
+}
+
+void CTargetSpot::Spawn( void )
+{
+	Precache();
+
+	if( g_engfuncs.pfnGetFileSize( "sprites/bracket.spr" ) <= 0 )
+	{
+		UTIL_Remove( this );
+		return;
+	}
+
+	pev->classname = MAKE_STRING( "targeting_spot" );
+	pev->solid = SOLID_NOT;
+	pev->movetype = MOVETYPE_NOCLIP;
+	pev->takedamage = DAMAGE_NO;
+	pev->effects = 0;
+
+	SET_MODEL( ENT( pev ), "sprites/bracket.spr" );
+	pev->rendermode = kRenderTransAdd;
+	pev->renderamt = 255.0f;
+	pev->rendercolor = Vector( 255, 80, 20 );
+	pev->scale = 0.65f;
+	pev->frame = 0;
+	pev->angles = g_vecZero;
+
+	m_iCorner = 0;
+	m_flLockTime = gpGlobals->time;
+
+	SetThink( &CTargetSpot::TrackThink );
+	pev->nextthink = gpGlobals->time + 0.01f;
+}
+
+void CTargetSpot::TrackThink( void )
+{
+	if( m_hTarget == NULL || !m_hTarget->IsAlive() )
+	{
+		UTIL_Remove( this );
+		return;
+	}
+
+	CBaseEntity *pOwner = m_hOwner;
+	if( pOwner == NULL )
+		pOwner = UTIL_PlayerByIndex( 1 );
+	if( pOwner == NULL )
+	{
+		UTIL_Remove( this );
+		return;
+	}
+
+	Vector center = ( m_hTarget->pev->absmin + m_hTarget->pev->absmax ) * 0.5f;
+	if( center == g_vecZero )
+		center = m_hTarget->pev->origin + Vector( 0, 0, 32.0f );
+
+	Vector size = m_hTarget->pev->absmax - m_hTarget->pev->absmin;
+	float halfW = ( size.x + size.y ) * 0.25f;
+	float halfH = size.z * 0.45f;
+	if( halfW < 14.0f ) halfW = 14.0f;
+	if( halfH < 18.0f ) halfH = 18.0f;
+
+	float t = ( gpGlobals->time - m_flLockTime ) / 0.15f;
+	if( t < 0.0f ) t = 0.0f;
+	if( t > 1.0f ) t = 1.0f;
+	float expand = 1.6f - 0.6f * t;
+
+	Vector toTarget = center - pOwner->EyePosition();
+	toTarget.z = 0.0f;
+	float len2D = sqrtf( toTarget.x * toTarget.x + toTarget.y * toTarget.y );
+	if( len2D < 1.0f )
+	{
+		toTarget = Vector( 1.0f, 0.0f, 0.0f );
+		len2D = 1.0f;
+	}
+	Vector forward2D = toTarget * ( 1.0f / len2D );
+	Vector right2D( forward2D.y, -forward2D.x, 0.0f );
+	Vector up( 0.0f, 0.0f, 1.0f );
+
+	float signX = -1.0f;
+	float signY = 1.0f;
+	switch( m_iCorner )
+	{
+	case 0: signX = -1.0f; signY =  1.0f; break; // top-left
+	case 1: signX =  1.0f; signY =  1.0f; break; // top-right
+	case 2: signX =  1.0f; signY = -1.0f; break; // bottom-right
+	case 3: signX = -1.0f; signY = -1.0f; break; // bottom-left
+	default: break;
+	}
+
+	Vector cornerPos = center
+		+ right2D * ( signX * halfW * expand )
+		+ up * ( signY * halfH * expand )
+		- forward2D * 16.0f;
+	UTIL_SetOrigin( pev, cornerPos );
+
+	// VP_PARALLEL_UPRIGHT billboard: engine faces camera on Z axis; roll orients bracket corner outward.
+	// bracket.spr bitmap points to top-left (corner 0) by default.
+	float baseRoll = 0.0f;
+	float roll = baseRoll - ( (float)m_iCorner * 90.0f );
+	pev->angles.x = 0.0f;
+	pev->angles.y = 0.0f;
+	pev->angles.z = roll;
+
+	// PS2-style color: red-orange for enemies, green for allies.
+	CBaseMonster *pOwnerMon = pOwner->MyMonsterPointer();
+	if( pOwnerMon && pOwnerMon->IRelationship( m_hTarget ) == R_AL )
+		pev->rendercolor = Vector( 50, 255, 80 );
+	else
+		pev->rendercolor = Vector( 255, 80, 20 );
+	pev->renderamt = 255.0f;
+	pev->scale = 0.65f;
+
+	SetThink( &CTargetSpot::TrackThink );
+	pev->nextthink = gpGlobals->time + 0.01f;
+}
+
 #define TRAIN_ACTIVE		0x80
 #define TRAIN_NEW		0xc0
 #define TRAIN_OFF		0x00
@@ -157,6 +302,7 @@ int gmsgResetHUD = 0;
 int gmsgInitHUD = 0;
 int gmsgShowGameTitle = 0;
 int gmsgCurWeapon = 0;
+int gmsgPs2Target = 0;
 int gmsgHealth = 0;
 int gmsgDamage = 0;
 int gmsgBattery = 0;
@@ -197,6 +343,7 @@ void LinkUserMessages( void )
 
 	gmsgSelAmmo = REG_USER_MSG( "SelAmmo", sizeof(SelAmmo) );
 	gmsgCurWeapon = REG_USER_MSG( "CurWeapon", 3 );
+	gmsgPs2Target = REG_USER_MSG( "Ps2Target", 9 );
 	gmsgGeigerRange = REG_USER_MSG( "Geiger", 1 );
 	gmsgFlashlight = REG_USER_MSG( "Flashlight", 2 );
 	gmsgFlashBattery = REG_USER_MSG( "FlashBat", 1 );
@@ -901,6 +1048,8 @@ void CBasePlayer::Killed( entvars_t *pevAttacker, int iGib )
 
 	if( m_pTank != 0 )
 		m_pTank->Use( this, this, USE_OFF, 0 );
+
+	Ps2ReleaseTarget();
 
 	// this client isn't going to be thinking for a while, so reset the sound until they respawn
 	pSound = CSoundEnt::SoundPointerForIndex( CSoundEnt::ClientSoundIndex( edict() ) );
@@ -1923,6 +2072,13 @@ void CBasePlayer::PreThink( void )
 
 	ItemPreFrame();
 	WaterMove();
+
+	// PS2 target lock-on (toggle on +alt1)
+	if( FBitSet( m_afButtonPressed, IN_ALT1 ) )
+		Ps2AcquireTarget();
+
+	if( m_hTargetedEnemy != NULL )
+		Ps2TrackTarget();
 
 	if( g_pGameRules && g_pGameRules->FAllowFlashlight() )
 		m_iHideHUD &= ~HIDEHUD_FLASHLIGHT;
@@ -2959,6 +3115,9 @@ void CBasePlayer::Spawn( void )
 	m_fLongJump = FALSE;// no longjump module. 
 	m_flPs2JumpTime = 0.0f;
 	m_fPs2DoubleJump = FALSE;
+	m_bHasTargetBracket = false;
+	m_bPs2TargetSent = false;
+	Ps2ReleaseTarget();
 
 	g_engfuncs.pfnSetPhysicsKeyValue( edict(), "slj", "0" );
 	g_engfuncs.pfnSetPhysicsKeyValue( edict(), "hl", "1" );
@@ -3033,6 +3192,184 @@ void CBasePlayer::Spawn( void )
 	g_pGameRules->PlayerSpawn( this );
 }
 
+void CBasePlayer::Ps2ReleaseTarget( void )
+{
+	bool bNotifyClient = m_bPs2TargetSent;
+	m_bPs2TargetSent = false;
+
+	for( int i = 0; i < 4; i++ )
+	{
+		if( m_hTargetSpots[i] != NULL )
+		{
+			UTIL_Remove( m_hTargetSpots[i] );
+			m_hTargetSpots[i] = NULL;
+		}
+	}
+
+	m_hTargetedEnemy = NULL;
+	m_flTargetLostTime = 0.0f;
+
+	if( bNotifyClient && gmsgPs2Target )
+	{
+		MESSAGE_BEGIN( MSG_ONE, gmsgPs2Target, NULL, pev );
+			WRITE_BYTE( 0 );
+			WRITE_COORD( 0 );
+			WRITE_COORD( 0 );
+			WRITE_COORD( 0 );
+			WRITE_COORD( 0 );
+		MESSAGE_END();
+	}
+}
+
+// PS2-style vertical limits for a locked target: feet/ground level to just
+// above the model top.
+static void Ps2TargetPitchZBounds( CBaseEntity *pTarget, float &flBottomZ, float &flTopZ )
+{
+	flTopZ = pTarget->pev->absmax.z + 6.0f;
+	if( pTarget->pev->mins.z >= 0.0f )
+		flBottomZ = pTarget->pev->origin.z - 4.0f;
+	else
+		flBottomZ = pTarget->pev->absmin.z;
+
+	if( flBottomZ > flTopZ )
+	{
+		float flTmp = flBottomZ;
+		flBottomZ = flTopZ;
+		flTopZ = flTmp;
+	}
+}
+
+void CBasePlayer::Ps2AcquireTarget( void )
+{
+	if( m_hTargetedEnemy != NULL )
+	{
+		bool bWasAlive = m_hTargetedEnemy->IsAlive();
+		Ps2ReleaseTarget();
+		if( bWasAlive )
+			return;
+	}
+
+	CBaseEntity *pBest = NULL;
+	float bestDot = 0.75f;
+
+	UTIL_MakeVectors( pev->v_angle );
+	Vector vecSrc = EyePosition();
+
+	CBaseEntity *pEntity = NULL;
+	while( ( pEntity = UTIL_FindEntityInSphere( pEntity, vecSrc, 1500.0f ) ) != NULL )
+	{
+		if( pEntity == this )
+			continue;
+		if( !pEntity->IsAlive() )
+			continue;
+		if( pEntity->pev->takedamage == DAMAGE_NO )
+			continue;
+		if( !( pEntity->pev->flags & FL_MONSTER ) )
+			continue;
+		if( pEntity->IsPlayer() )
+			continue;
+		if( IRelationship( pEntity ) == R_AL )
+			continue;
+		if( !FVisible( pEntity ) )
+			continue;
+
+		Vector dir = pEntity->Center() - vecSrc;
+		float dist = dir.Length();
+		if( dist <= 0.001f || dist > 1500.0f )
+			continue;
+
+		dir = dir * ( 1.0f / dist );
+		float dot = DotProduct( gpGlobals->v_forward, dir );
+		if( dot < bestDot )
+			continue;
+
+		// prefer higher dot (closer to crosshair), then closer distance
+		if( pBest != NULL )
+		{
+			Vector prevDir = pBest->Center() - vecSrc;
+			float prevDist = prevDir.Length();
+			Vector prevN = prevDist > 0.001f ? prevDir * ( 1.0f / prevDist ) : g_vecZero;
+			float prevDot = DotProduct( gpGlobals->v_forward, prevN );
+			if( dot < prevDot + 0.01f && dist >= prevDist )
+				continue;
+		}
+
+		bestDot = dot;
+		pBest = pEntity;
+	}
+
+	if( pBest == NULL )
+		return;
+
+	m_hTargetedEnemy = pBest;
+	m_flTargetLostTime = 0.0f;
+
+	// Create 4-corner visual marker only when bracket.spr is available.
+	if( m_bHasTargetBracket )
+	{
+		for( int i = 0; i < 4; i++ )
+		{
+			CTargetSpot *pSpot = GetClassPtr( (CTargetSpot *)NULL );
+			pSpot->Spawn();
+			pSpot->SetTarget( pBest );
+			pSpot->SetOwner( this );
+			pSpot->SetCorner( i );
+			pSpot->SetLockTime( gpGlobals->time );
+			m_hTargetSpots[i] = pSpot;
+		}
+	}
+}
+
+void CBasePlayer::Ps2TrackTarget( void )
+{
+	CBaseEntity *pTarget = m_hTargetedEnemy;
+	if( pTarget == NULL )
+		return;
+
+	if( pev->deadflag != DEAD_NO || !pTarget->IsAlive()
+		|| pTarget->pev->takedamage == DAMAGE_NO
+		|| ( pTarget->pev->effects & EF_NODRAW ) )
+	{
+		Ps2ReleaseTarget();
+		return;
+	}
+
+	Vector targetCenter = ( pTarget->pev->absmin + pTarget->pev->absmax ) * 0.5f;
+	if( targetCenter == g_vecZero )
+		targetCenter = pTarget->pev->origin + Vector( 0, 0, 32.0f );
+
+	// Send active target state every server frame; client-side input applies
+	// the yaw lock and pitch clamping at client frame rate.
+	if( gmsgPs2Target )
+	{
+		float flBottomZ, flTopZ;
+		Ps2TargetPitchZBounds( pTarget, flBottomZ, flTopZ );
+
+		MESSAGE_BEGIN( MSG_ONE_UNRELIABLE, gmsgPs2Target, NULL, pev );
+			WRITE_BYTE( 1 );
+			WRITE_COORD( targetCenter.x );
+			WRITE_COORD( targetCenter.y );
+			WRITE_COORD( flBottomZ );
+			WRITE_COORD( flTopZ );
+		MESSAGE_END();
+
+		m_bPs2TargetSent = true;
+	}
+
+	if( !FVisible( pTarget ) )
+	{
+		if( m_flTargetLostTime == 0.0f )
+			m_flTargetLostTime = gpGlobals->time;
+
+		if( gpGlobals->time - m_flTargetLostTime > 0.5f )
+			Ps2ReleaseTarget();
+
+		return;
+	}
+
+	m_flTargetLostTime = 0.0f;
+}
+
 void CBasePlayer::Precache( void )
 {
 	// in the event that the player JUST spawned, and the level node graph
@@ -3053,6 +3390,14 @@ void CBasePlayer::Precache( void )
 
 	// SOUNDS / MODELS ARE PRECACHED in ClientPrecache() (game specific)
 	// because they need to precache before any clients have connected
+
+	// PS2 lock-on marker (only when real bracket.spr exists)
+	m_bHasTargetBracket = false;
+	if( g_engfuncs.pfnGetFileSize( "sprites/bracket.spr" ) > 0 )
+	{
+		PRECACHE_MODEL( "sprites/bracket.spr" );
+		m_bHasTargetBracket = true;
+	}
 
 	// init geiger counter vars during spawn and each time
 	// we cross a level transition
@@ -4384,6 +4729,21 @@ Vector CBasePlayer::GetAutoaimVector( float flDelta )
 		return gpGlobals->v_forward;
 	}
 
+	if( m_hTargetedEnemy != NULL )
+	{
+		// PS2 lock-on: shots follow the player's exact aim, not auto-aim.
+		m_vecAutoAim = Vector( 0, 0, 0 );
+		if( m_lastx != 0 || m_lasty != 0 )
+		{
+			SET_CROSSHAIRANGLE( edict(), 0, 0 );
+			m_lastx = 0;
+			m_lasty = 0;
+		}
+		m_fOnTarget = FALSE;
+		UTIL_MakeVectors( pev->v_angle + pev->punchangle );
+		return gpGlobals->v_forward;
+	}
+
 	Vector vecSrc = GetGunPosition();
 	float flDist = 8192.0f;
 
@@ -4466,6 +4826,14 @@ Vector CBasePlayer::AutoaimDeflection( Vector &vecSrc, float flDist, float flDel
 
 	if( !( g_psv_aim->value && g_psv_allow_autoaim && g_psv_allow_autoaim->value ))
 	{
+		m_fOnTarget = FALSE;
+		return g_vecZero;
+	}
+
+	if( m_hTargetedEnemy != NULL )
+	{
+		// PS2 lock-on: no auto-aim deflection while a target is locked.
+		m_vecAutoAim = Vector( 0, 0, 0 );
 		m_fOnTarget = FALSE;
 		return g_vecZero;
 	}

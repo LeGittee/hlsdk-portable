@@ -24,6 +24,7 @@ extern "C"
 #include "const.h"
 #include "camera.h"
 #include "in_defs.h"
+#include "event_api.h"
 //#include "view.h"
 #include <string.h>
 #include <ctype.h>
@@ -77,6 +78,102 @@ cvar_t	*cl_yawspeed;
 cvar_t	*cl_pitchspeed;
 cvar_t	*cl_anglespeedkey;
 cvar_t	*cl_vsmoothing;
+
+// PS2-style target lock: server sends the target position and vertical bounds,
+// and the client applies yaw lock + pitch clamping at client frame rate.
+// This keeps vertical look input free and avoids server fixangle resets.
+static bool		s_bPs2TargetLock = false;
+static float	s_flPs2TargetX = 0.0f;
+static float	s_flPs2TargetY = 0.0f;
+static float	s_flPs2TargetBottomZ = 0.0f;
+static float	s_flPs2TargetTopZ = 0.0f;
+static float	s_flPs2TargetLastUpdate = 0.0f;
+
+void PS2_SetTargetLockData( float x, float y, float bottomZ, float topZ )
+{
+	s_bPs2TargetLock = true;
+	s_flPs2TargetX = x;
+	s_flPs2TargetY = y;
+	s_flPs2TargetBottomZ = bottomZ;
+	s_flPs2TargetTopZ = topZ;
+	s_flPs2TargetLastUpdate = gEngfuncs.GetClientTime();
+}
+
+void PS2_ClearTargetLock( void )
+{
+	s_bPs2TargetLock = false;
+}
+
+static bool PS2_ApplyTargetLock( float *viewangles )
+{
+	if( !s_bPs2TargetLock )
+		return false;
+
+	// Client timeout in case the final release message was lost.
+	float flDelta = gEngfuncs.GetClientTime() - s_flPs2TargetLastUpdate;
+	if( flDelta < -0.25f || flDelta > 0.5f )
+	{
+		s_bPs2TargetLock = false;
+		return false;
+	}
+
+	cl_entity_t *pLocal = gEngfuncs.GetLocalPlayer();
+	if( !pLocal )
+		return false;
+
+	vec3_t view_ofs;
+	gEngfuncs.pEventAPI->EV_LocalPlayerViewheight( view_ofs );
+	Vector eye = pLocal->origin + Vector( view_ofs[0], view_ofs[1], view_ofs[2] );
+	float dx = s_flPs2TargetX - eye.x;
+	float dy = s_flPs2TargetY - eye.y;
+	float flDist2D = sqrtf( dx * dx + dy * dy );
+
+	if( flDist2D > 1.0f )
+	{
+		float flYaw = atan2f( dy, dx ) * ( 180.0f / 3.14159265f );
+		viewangles[YAW] = anglemod( flYaw );
+	}
+
+	// Clamp pitch only when outside the target's vertical range; user pitch
+	// input inside that range is preserved untouched.
+	if( flDist2D < 16.0f )
+		flDist2D = 16.0f;
+
+	float flPitchMin = -atan2f( s_flPs2TargetTopZ - eye.z, flDist2D ) * ( 180.0f / 3.14159265f );
+	float flPitchMax = -atan2f( s_flPs2TargetBottomZ - eye.z, flDist2D ) * ( 180.0f / 3.14159265f );
+
+	if( flPitchMin > flPitchMax )
+	{
+		float flTmp = flPitchMin;
+		flPitchMin = flPitchMax;
+		flPitchMax = flTmp;
+	}
+
+	if( cl_pitchup )
+	{
+		float flUp = -cl_pitchup->value;
+		if( flPitchMin < flUp )
+			flPitchMin = flUp;
+	}
+	if( cl_pitchdown )
+	{
+		float flDown = cl_pitchdown->value;
+		if( flPitchMax > flDown )
+			flPitchMax = flDown;
+	}
+	if( flPitchMin > flPitchMax )
+	{
+		float flMid = ( flPitchMin + flPitchMax ) * 0.5f;
+		flPitchMin = flPitchMax = flMid;
+	}
+
+	if( viewangles[PITCH] < flPitchMin )
+		viewangles[PITCH] = flPitchMin;
+	else if( viewangles[PITCH] > flPitchMax )
+		viewangles[PITCH] = flPitchMax;
+
+	return true;
+}
 
 /*
 ===============================================================================
@@ -880,6 +977,12 @@ void DLLEXPORT CL_CreateMove( float frametime, struct usercmd_s *cmd, int active
 	}
 
 	gEngfuncs.GetViewAngles( (float *)viewangles );
+
+	if( active && g_iAlive && PS2_ApplyTargetLock( viewangles ) )
+	{
+		gEngfuncs.SetViewAngles( (float *)viewangles );
+	}
+
 	// Set current view angles.
 
 	if( g_iAlive )
