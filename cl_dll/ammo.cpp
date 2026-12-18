@@ -39,6 +39,62 @@ WeaponsResource gWR;
 
 int g_weaponselect = 0;
 
+//
+// PS2 weapon crosshairs. The PS2 atlas has the same frame layout as the PC
+// crosshairs atlas, so only the sprite handle has to be swapped: all rects
+// keep coming from the untouched weapon_*.txt / hud.txt files. Each resolution
+// has its own dedicated file so a standard Half-Life installation is
+// unchanged when the PS2 asset is not installed.
+//
+static const char *PS2_CrosshairSpriteName( int iRes )
+{
+	switch( iRes )
+	{
+	case 640:	return "sprites/ps2_crosshairs.spr";
+	case 1280:	return "sprites/ps2_1280crosshairs.spr";
+	case 2560:	return "sprites/ps2_2560crosshairs.spr";
+	default:	return NULL;
+	}
+}
+
+static bool PS2_IsCrosshairAtlas( const char *pszSprite )
+{
+	return !strcmp( pszSprite, "crosshairs" ) ||
+		!strcmp( pszSprite, "1280crosshairs" ) ||
+		!strcmp( pszSprite, "2560crosshairs" );
+}
+
+static HSPRITE PS2_LoadCrosshairSprite( int iRes, const char *pszSprite )
+{
+	static HSPRITE hPs2Crosshair[3] = { 0, 0, 0 };
+	static bool bChecked[3] = { false, false, false };
+
+	if( !PS2_IsCrosshairAtlas( pszSprite ))
+		return 0;
+
+	int i = 0;
+	if( iRes == 1280 ) i = 1;
+	else if( iRes == 2560 ) i = 2;
+	else if( iRes != 640 ) return 0;
+
+	if( !bChecked[i] )
+	{
+		bChecked[i] = true;
+
+		const char *pszName = PS2_CrosshairSpriteName( iRes );
+		int iLength = 0;
+		byte *pbuf = gEngfuncs.COM_LoadFile( pszName, 0, &iLength );
+
+		if( pbuf && iLength > 0 )
+		{
+			gEngfuncs.COM_FreeFile( pbuf );
+			hPs2Crosshair[i] = SPR_Load( pszName );
+		}
+	}
+
+	return hPs2Crosshair[i];
+}
+
 void WeaponsResource::LoadAllWeaponSprites( void )
 {
 	for( int i = 0; i < MAX_WEAPONS; i++ )
@@ -100,8 +156,9 @@ void WeaponsResource::LoadWeaponSprites( WEAPON *pWeapon )
 	p = GetSpriteList( pList, "crosshair", iRes, i );
 	if( p )
 	{
+		HSPRITE hPs2 = PS2_LoadCrosshairSprite( iRes, p->szSprite );
 		sprintf( sz, "sprites/%s.spr", p->szSprite );
-		pWeapon->hCrosshair = SPR_Load( sz );
+		pWeapon->hCrosshair = hPs2 ? hPs2 : SPR_Load( sz );
 		pWeapon->rcCrosshair = p->rc;
 	}
 	else
@@ -110,8 +167,9 @@ void WeaponsResource::LoadWeaponSprites( WEAPON *pWeapon )
 	p = GetSpriteList( pList, "autoaim", iRes, i );
 	if( p )
 	{
+		HSPRITE hPs2 = PS2_LoadCrosshairSprite( iRes, p->szSprite );
 		sprintf( sz, "sprites/%s.spr", p->szSprite );
-		pWeapon->hAutoaim = SPR_Load( sz );
+		pWeapon->hAutoaim = hPs2 ? hPs2 : SPR_Load( sz );
 		pWeapon->rcAutoaim = p->rc;
 	}
 	else
@@ -120,8 +178,9 @@ void WeaponsResource::LoadWeaponSprites( WEAPON *pWeapon )
 	p = GetSpriteList( pList, "zoom", iRes, i );
 	if( p )
 	{
+		HSPRITE hPs2 = PS2_LoadCrosshairSprite( iRes, p->szSprite );
 		sprintf( sz, "sprites/%s.spr", p->szSprite );
-		pWeapon->hZoomedCrosshair = SPR_Load( sz );
+		pWeapon->hZoomedCrosshair = hPs2 ? hPs2 : SPR_Load( sz );
 		pWeapon->rcZoomedCrosshair = p->rc;
 	}
 	else
@@ -133,8 +192,9 @@ void WeaponsResource::LoadWeaponSprites( WEAPON *pWeapon )
 	p = GetSpriteList( pList, "zoom_autoaim", iRes, i );
 	if( p )
 	{
+		HSPRITE hPs2 = PS2_LoadCrosshairSprite( iRes, p->szSprite );
 		sprintf( sz, "sprites/%s.spr", p->szSprite );
-		pWeapon->hZoomedAutoaim = SPR_Load( sz );
+		pWeapon->hZoomedAutoaim = hPs2 ? hPs2 : SPR_Load( sz );
 		pWeapon->rcZoomedAutoaim = p->rc;
 	}
 	else
