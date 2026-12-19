@@ -45,26 +45,36 @@ int g_weaponselect = 0;
 // crosshairs. Its frame layout is the same as the PC 640 crosshairs atlas,
 // so only the sprite handle is swapped; all rectangles stay in weapon_*.txt.
 //
+// Important: HSPRITE handles are invalidated on every level change. The cache
+// must be reset in VidInit() so weapons reload a fresh handle for the new map.
+//
 static const char *PS2_CROSSHAIR_SPRITE = "sprites/ps2_crosshairs.spr";
+static HSPRITE g_hPs2Crosshairs = 0;
+static bool g_bPs2CrosshairsChecked = false;
+
+static void PS2_ResetCrosshairs( void )
+{
+	g_hPs2Crosshairs = 0;
+	g_bPs2CrosshairsChecked = false;
+}
 
 static HSPRITE PS2_LoadCrosshairs( void )
 {
-	static HSPRITE hPs2Crosshairs = 0;
-	static bool bChecked = false;
-
-	if( !bChecked )
+	if( !g_bPs2CrosshairsChecked )
 	{
-		bChecked = true;
+		g_bPs2CrosshairsChecked = true;
+		g_hPs2Crosshairs = 0;
+
 		int iLength = 0;
 		byte *pbuf = gEngfuncs.COM_LoadFile( PS2_CROSSHAIR_SPRITE, 0, &iLength );
 		if( pbuf && iLength > 0 )
 		{
 			gEngfuncs.COM_FreeFile( pbuf );
-			hPs2Crosshairs = SPR_Load( PS2_CROSSHAIR_SPRITE );
+			g_hPs2Crosshairs = SPR_Load( PS2_CROSSHAIR_SPRITE );
 		}
 	}
 
-	return hPs2Crosshairs;
+	return g_hPs2Crosshairs;
 }
 
 void WeaponsResource::LoadAllWeaponSprites( void )
@@ -372,8 +382,21 @@ int CHudAmmo::VidInit( void )
 
 	gHR.iHistoryGap = gHUD.GetSpriteRect( m_HUD_bucket0 ).bottom - gHUD.GetSpriteRect( m_HUD_bucket0 ).top;
 
+	// PS2 crosshair sprite handle is invalid after a level change: reset and reload.
+	PS2_ResetCrosshairs();
+
 	// If we've already loaded weapons, let's get new sprites
 	gWR.LoadAllWeaponSprites();
+
+	// Re-apply crosshair for the current weapon immediately so it is visible
+	// right after map load (without waiting for the first shot/state update).
+	if( m_pWeapon && !( gHUD.m_iHideHUDDisplay & ( HIDEHUD_WEAPONS | HIDEHUD_ALL ) ) )
+	{
+		if( !gHUD.m_inScope )
+			SetCrosshair( m_pWeapon->hCrosshair, m_pWeapon->rcCrosshair, 255, 255, 255 );
+		else
+			SetCrosshair( m_pWeapon->hZoomedCrosshair, m_pWeapon->rcZoomedCrosshair, 255, 255, 255 );
+	}
 
 	const int res = GetSpriteRes( ScreenWidth, ScreenHeight );
 	int factor;
