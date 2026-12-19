@@ -150,6 +150,11 @@ private:
 	WEAPON *m_pWeapon;
 	int m_HUD_bucket0;
 	int m_HUD_selection;
+
+	// PS2 crosshair: drawn by the client with SPR_DrawAdditive because the
+	// sprite uses an opaque black background instead of a transparent index.
+	HSPRITE m_hPs2Crosshair;
+	wrect_t m_rcPs2Crosshair;
 };
 
 //
