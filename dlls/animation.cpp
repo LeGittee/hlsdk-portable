@@ -68,6 +68,19 @@ typedef unsigned char byte;
 
 #pragma warning( disable : 4244 )
 
+int GetMaxAttachment( void *pmodel )
+{
+	studiohdr_t *pstudiohdr = (studiohdr_t *)pmodel;
+
+	if( !pstudiohdr )
+		return -1;
+
+	if( !pstudiohdr->numattachments )
+		return -1;
+
+	return pstudiohdr->numattachments - 1;
+}
+
 int ExtractBbox( void *pmodel, int sequence, float *mins, float *maxs )
 {
 	studiohdr_t *pstudiohdr;

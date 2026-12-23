@@ -161,6 +161,22 @@ int CHud::Redraw( float flTime, int intermission )
 
 			pList = pList->pNext;
 		}
+
+#if defined(__ORBIS__) || defined(XASH_PS4)
+		// PS4/TV: force the engine HUD scale to 1.5x. This changes the logical
+		// screen (1920x1080 -> 1280x720), so every HUD element and its spacing is
+		// scaled proportionally by the engine. Never do this during Init/VidInit.
+		if( flTime > 5.0f )
+		{
+			cvar_t *hud_scale = gEngfuncs.pfnGetCvarPointer( "hud_scale" );
+			if( hud_scale && hud_scale->value < 1.5f )
+			{
+				gEngfuncs.Cvar_SetValue( "hud_scale", 1.5f );
+				m_scrinfo.iSize = sizeof( m_scrinfo );
+				GetScreenInfo( &m_scrinfo );
+			}
+		}
+#endif
 	}
 
 	// are we in demo mode? do we need to draw the logo in the top corner?

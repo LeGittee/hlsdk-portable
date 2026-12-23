@@ -161,6 +161,19 @@ inline int GetSpriteRes( int width, int height )
 {
 	int i;
 
+#if defined(__ORBIS__) || defined(XASH_PS4)
+	// hud_scale shrinks the logical screen; pick HUD sprites from the physical
+	// resolution so 1.5x scaling does not silently downgrade to 640-res sprites.
+	{
+		cvar_t *hud_scale = gEngfuncs.pfnGetCvarPointer( "hud_scale" );
+		if( hud_scale && hud_scale->value > 1.0f )
+		{
+			width = (int)( (float)width * hud_scale->value + 0.5f );
+			height = (int)( (float)height * hud_scale->value + 0.5f );
+		}
+	}
+#endif
+
 	if( width < 640 )
 		i = 320;
 	else if( width < 1280 || !gHUD.m_pAllowHD->value )

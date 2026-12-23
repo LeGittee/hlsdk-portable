@@ -206,6 +206,34 @@ void CBaseAnimating::GetAttachment( int iAttachment, Vector &origin, Vector &ang
 }
 
 //=========================================================
+// PS2: position of the last attachment (monsters have one on PC/PS2 models)
+//=========================================================
+int CBaseAnimating::GetLastAttachment( Vector &origin )
+{
+	Vector angles;
+
+	// Mod_StudioGetAttachment leaves origin untouched for non-studio models
+	// and when the model has no attachments, so provide a safe fallback.
+	origin = Center();
+
+	const char *pszModel = STRING( pev->model );
+	if( pszModel && pszModel[0] == '*' )
+	{
+		origin = VecBModelOrigin( pev );
+		return 0;
+	}
+
+	int iAttachment = GetMaxAttachment( GET_MODEL_PTR( ENT( pev ) ) );
+
+	if( iAttachment >= 0 )
+		GET_ATTACHMENT( ENT( pev ), iAttachment, origin, angles );
+	else
+		GET_ATTACHMENT( ENT( pev ), 0, origin, angles );
+
+	return iAttachment;
+}
+
+//=========================================================
 //=========================================================
 int CBaseAnimating::FindTransition( int iEndingSequence, int iGoalSequence, int *piDir )
 {

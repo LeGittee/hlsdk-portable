@@ -518,6 +518,8 @@ void CRpg::SecondaryAttack()
 
 void CRpg::WeaponIdle( void )
 {
+	m_pPlayer->GetAutoaimVector( AUTOAIM_10DEGREES );
+
 	UpdateSpot();
 
 	if( m_flTimeWeaponIdle > UTIL_WeaponTimeBase() )

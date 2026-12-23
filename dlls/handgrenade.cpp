@@ -135,6 +135,8 @@ void CHandGrenade::PrimaryAttack()
 
 void CHandGrenade::WeaponIdle( void )
 {
+	m_pPlayer->GetAutoaimVector( AUTOAIM_10DEGREES );
+
 	if( m_flReleaseThrow == 0.0f && m_flStartThrow )
 		 m_flReleaseThrow = gpGlobals->time;
 

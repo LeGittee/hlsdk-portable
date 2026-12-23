@@ -170,6 +170,8 @@ void CGauss::PrimaryAttack()
 
 void CGauss::SecondaryAttack()
 {
+	m_pPlayer->GetAutoaimVector( AUTOAIM_10DEGREES );
+
 	if( m_pPlayer->m_flStartCharge > gpGlobals->time )
 		m_pPlayer->m_flStartCharge = gpGlobals->time;
 	// don't fire underwater
@@ -548,6 +550,7 @@ void CGauss::Fire( Vector vecOrigSrc, Vector vecDir, float flDamage )
 void CGauss::WeaponIdle( void )
 {
 	ResetEmptySound();
+	m_pPlayer->GetAutoaimVector( AUTOAIM_10DEGREES );
 
 	// play aftershock static discharge
 	if( m_pPlayer->m_flPlayAftershock && m_pPlayer->m_flPlayAftershock < gpGlobals->time )

@@ -507,6 +507,8 @@ void CTripmine::PrimaryAttack( void )
 
 void CTripmine::WeaponIdle( void )
 {
+	m_pPlayer->GetAutoaimVector( AUTOAIM_10DEGREES );
+
 	pev->body = 0;
 
 	if( m_flTimeWeaponIdle > UTIL_WeaponTimeBase() )

@@ -174,9 +174,16 @@ public:
 	bool			m_bHasTargetBracket;	// PS2 lock-on: bracket.spr available
 	bool			m_bPs2TargetSent;	// PS2 lock-on: client has active target data
 
+	EHANDLE			m_hPs2Useable;		// PS2 use bracket target
+	float			m_flNextPs2UseCheck;	// PS2 use bracket throttle
+	bool			m_bPs2UseSent;		// PS2 use bracket client has active data
+	bool			m_bHasUseBracket;	// PS2 use bracket sprite available
+
 	void Ps2AcquireTarget( void );
 	void Ps2TrackTarget( void );
 	void Ps2ReleaseTarget( void );
+	void Ps2FindUseable( void );
+	void Ps2ClearUseable( void );
 
 	float       m_tSneaking;
 	int			m_iUpdateTime;		// stores the number of frame ticks before sending HUD update messages
@@ -198,7 +205,10 @@ public:
 	int	m_rgAmmoLast[MAX_AMMO_SLOTS];
 
 	Vector				m_vecAutoAim;
+	Vector				m_vecAutoAimPrev;
 	BOOL				m_fOnTarget;
+	BOOL				m_fAutoaimUpdated;
+	EHANDLE				m_hAutoAimTarget;
 	int					m_iDeaths;
 	float				m_flRespawnTimer;	// used in PlayerDeathThink() to make sure players can always respawn
 

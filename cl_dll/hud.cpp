@@ -139,6 +139,11 @@ int __MsgFunc_Ps2Target( const char *pszName, int iSize, void *pbuf )
 	return gHUD.MsgFunc_Ps2Target( pszName, iSize, pbuf );
 }
 
+int __MsgFunc_Ps2Use( const char *pszName, int iSize, void *pbuf )
+{
+	return gHUD.MsgFunc_Ps2Use( pszName, iSize, pbuf );
+}
+
 int __MsgFunc_GameMode( const char *pszName, int iSize, void *pbuf )
 {
 	return gHUD.MsgFunc_GameMode( pszName, iSize, pbuf );
@@ -309,6 +314,7 @@ void CHud::Init( void )
 	HOOK_MESSAGE( SetFOV );
 	HOOK_MESSAGE( Concuss );
 	HOOK_MESSAGE( Ps2Target );
+	HOOK_MESSAGE( Ps2Use );
 
 	// TFFree CommandMenu
 	HOOK_COMMAND( "+commandmenu", OpenCommandMenu );
@@ -633,6 +639,11 @@ void CHud::VidInit( void )
 	GetClientVoiceMgr()->VidInit();
 	m_MOTD.VidInit();
 	m_Scoreboard.VidInit();
+
+	// A level change invalidates the previous HSPRITE handles. Reload the PS2
+	// use-bracket sprite immediately so it persists across changelevel.
+	extern void PS2_UseBracket_VidInit( void );
+	PS2_UseBracket_VidInit();
 }
 
 int CHud::MsgFunc_Logo( const char *pszName,  int iSize, void *pbuf )

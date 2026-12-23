@@ -322,6 +322,7 @@ int gmsgInitHUD = 0;
 int gmsgShowGameTitle = 0;
 int gmsgCurWeapon = 0;
 int gmsgPs2Target = 0;
+int gmsgPs2Use = 0;
 int gmsgHealth = 0;
 int gmsgDamage = 0;
 int gmsgBattery = 0;
@@ -363,6 +364,7 @@ void LinkUserMessages( void )
 	gmsgSelAmmo = REG_USER_MSG( "SelAmmo", sizeof(SelAmmo) );
 	gmsgCurWeapon = REG_USER_MSG( "CurWeapon", 3 );
 	gmsgPs2Target = REG_USER_MSG( "Ps2Target", 9 );
+	gmsgPs2Use = REG_USER_MSG( "Ps2Use", 12 );
 	gmsgGeigerRange = REG_USER_MSG( "Geiger", 1 );
 	gmsgFlashlight = REG_USER_MSG( "Flashlight", 2 );
 	gmsgFlashBattery = REG_USER_MSG( "FlashBat", 1 );
@@ -2099,6 +2101,8 @@ void CBasePlayer::PreThink( void )
 	if( m_hTargetedEnemy != NULL )
 		Ps2TrackTarget();
 
+	Ps2FindUseable();
+
 	if( g_pGameRules && g_pGameRules->FAllowFlashlight() )
 		m_iHideHUD &= ~HIDEHUD_FLASHLIGHT;
 	else
@@ -2833,7 +2837,14 @@ void CBasePlayer::PostThink()
 	}
 
 	// do weapon stuff
+	m_fAutoaimUpdated = FALSE;
 	ItemPostFrame();
+
+	// Weapons that do not call GetAutoaimVector themselves (or during frames
+	// where their ItemPostFrame returns early, e.g. crowbar attack hold) still
+	// need the reticle position/target colour updated every frame.
+	if( m_pActiveItem && m_pTank == 0 && !m_fAutoaimUpdated )
+		GetAutoaimVector( AUTOAIM_10DEGREES );
 
 	// check to see if player landed hard enough to make a sound
 	// falling farther than half of the maximum safe distance, but not as far a max safe distance will
@@ -3137,6 +3148,10 @@ void CBasePlayer::Spawn( void )
 	m_bHasTargetBracket = false;
 	m_bPs2TargetSent = false;
 	Ps2ReleaseTarget();
+	m_hPs2Useable = NULL;
+	m_flNextPs2UseCheck = 0.0f;
+	m_bPs2UseSent = false;
+	m_bHasUseBracket = false;
 
 	g_engfuncs.pfnSetPhysicsKeyValue( edict(), "slj", "0" );
 	g_engfuncs.pfnSetPhysicsKeyValue( edict(), "hl", "1" );
@@ -3204,6 +3219,11 @@ void CBasePlayer::Spawn( void )
 	}
 
 	m_lastx = m_lasty = 0;
+	m_vecAutoAim = Vector( 0, 0, 0 );
+	m_vecAutoAimPrev = Vector( 0, 0, 0 );
+	m_fOnTarget = 1;
+	m_fAutoaimUpdated = FALSE;
+	m_hAutoAimTarget = NULL;
 
 	m_flNextChatTime = gpGlobals->time;
 
@@ -3227,6 +3247,7 @@ void CBasePlayer::Ps2ReleaseTarget( void )
 	}
 
 	m_hTargetedEnemy = NULL;
+	m_hAutoAimTarget = NULL;
 	m_flTargetLostTime = 0.0f;
 
 	if( bNotifyClient && gmsgPs2Target )
@@ -3239,6 +3260,181 @@ void CBasePlayer::Ps2ReleaseTarget( void )
 			WRITE_COORD( 0 );
 		MESSAGE_END();
 	}
+}
+
+static Vector Ps2UseableBaseOrigin( CBaseEntity *pObject )
+{
+	BOOL fBModel = pObject->IsBSPModel();
+	if( !fBModel )
+	{
+		const char *pszModel = STRING( pObject->pev->model );
+		if( pszModel && *pszModel == '*' )
+			fBModel = TRUE;
+	}
+
+	if( fBModel )
+		return VecBModelOrigin( pObject->pev );
+
+	return pObject->pev->origin;
+}
+
+static float Ps2UseableScale( CBaseEntity *pObject )
+{
+	const char *pszClass = STRING( pObject->pev->classname );
+	if( !pszClass )
+		return 1.0f;
+
+	// PS2 CUseableGraphic::Create scale factors.
+	if( !strcmp( pszClass, "func_tankcontrols" ) )
+		return 0.25f;
+
+	if( !strcmp( pszClass, "func_button" ) ||
+		!strcmp( pszClass, "func_rot_button" ) ||
+		!strcmp( pszClass, "momentary_rot_button" ) ||
+		!strcmp( pszClass, "item_healthcharger" ) ||
+		!strcmp( pszClass, "item_recharge" ) ||
+		!strcmp( pszClass, "item_eyescanner" ) )
+		return 0.50f;
+
+	return 1.00f;
+}
+
+static void Ps2UseableVisual( CBaseEntity *pObject, Vector &vecOrigin, Vector &vecColor, float &flScale )
+{
+	const char *pszClass = STRING( pObject->pev->classname );
+	vecOrigin = Ps2UseableBaseOrigin( pObject );
+
+	if( pszClass && !strcmp( "item_eyescanner", pszClass ) )
+	{
+		UTIL_MakeVectors( pObject->pev->angles );
+		vecOrigin = vecOrigin + gpGlobals->v_right * -2.3f;
+		vecOrigin.z += 45.0f;
+	}
+	else if( pszClass && ( !strcmp( "item_healthcharger", pszClass ) || !strcmp( "item_recharge", pszClass ) ) )
+	{
+		vecOrigin.z += 15.0f;
+	}
+
+	flScale = Ps2UseableScale( pObject );
+
+	// PS2 colors: singleplayer/coop => orange (255,160,0).
+	vecColor = Vector( 255, 160, 0 );
+}
+
+void CBasePlayer::Ps2ClearUseable( void )
+{
+	bool bNotify = m_bPs2UseSent;
+	m_bPs2UseSent = false;
+	m_hPs2Useable = NULL;
+
+	if( bNotify && gmsgPs2Use )
+	{
+		MESSAGE_BEGIN( MSG_ONE, gmsgPs2Use, NULL, pev );
+			WRITE_BYTE( 0 );
+			WRITE_COORD( 0 ); WRITE_COORD( 0 ); WRITE_COORD( 0 );
+			WRITE_BYTE( 0 ); WRITE_BYTE( 0 ); WRITE_BYTE( 0 );
+			WRITE_COORD( 0 );
+		MESSAGE_END();
+	}
+}
+
+void CBasePlayer::Ps2FindUseable( void )
+{
+	if( !m_bHasUseBracket || gmsgPs2Use == 0 )
+		return;
+	if( pev->deadflag != DEAD_NO || IsObserver() )
+	{
+		if( m_bPs2UseSent || m_hPs2Useable != NULL )
+			Ps2ClearUseable();
+		return;
+	}
+	// Don't show use brackets while PS2 lock-on is active (avoid visual conflict)
+	if( m_hTargetedEnemy != NULL )
+	{
+		if( m_bPs2UseSent || m_hPs2Useable != NULL )
+			Ps2ClearUseable();
+		return;
+	}
+
+	CBaseEntity *pObject = NULL;
+	CBaseEntity *pClosest = NULL;
+	float flMaxDot = VIEW_FIELD_NARROW;
+
+	UTIL_MakeVectors( pev->v_angle );
+	Vector vecSrc = pev->origin + pev->view_ofs;
+
+	while( ( pObject = UTIL_FindEntityInSphere( pObject, pev->origin, PLAYER_SEARCH_RADIUS ) ) != NULL )
+	{
+		if( !( pObject->ObjectCaps() & ( FCAP_IMPULSE_USE | FCAP_CONTINUOUS_USE | FCAP_ONOFF_USE ) ) )
+			continue;
+		if( pObject->IsPlayer() )
+			continue;
+		// PS2 uses brackets only for world objects, never for NPCs/monsters.
+		if( pObject->MyMonsterPointer() )
+			continue;
+
+		const char *pszClass = STRING( pObject->pev->classname );
+		if( pszClass && !strcmp( pszClass, "func_pushable" ) )
+			continue;
+		if( pObject->pev->spawnflags & 0x200 )
+			continue;
+
+		Vector vecOrigin = Ps2UseableBaseOrigin( pObject );
+		Vector vecToTarget = vecOrigin - vecSrc;
+		float flRawDist = vecToTarget.Length();
+		if( flRawDist <= 0.001f || flRawDist > 96.0f )
+			continue;
+
+		Vector vecBox = pObject->pev->size * 0.5f;
+		Vector vecLOS;
+		if( vecBox.x > 0.0f || vecBox.y > 0.0f || vecBox.z > 0.0f )
+			vecLOS = UTIL_ClampVectorToBox( vecToTarget, vecBox );
+		else
+			vecLOS = vecToTarget.Normalize();
+		float flDot = DotProduct( vecLOS, gpGlobals->v_forward );
+		if( flDot <= flMaxDot )
+			continue;
+
+		// Line-of-sight check: do not highlight through closed walls.
+		TraceResult tr;
+		Vector vecTraceEnd = vecSrc + vecToTarget * ( ( flRawDist + 16.0f ) / flRawDist );
+		UTIL_TraceLine( vecSrc, vecTraceEnd, ignore_monsters, edict(), &tr );
+		if( tr.flFraction < 1.0f && tr.pHit != pObject->edict() )
+		{
+			CBaseEntity *pHit = CBaseEntity::Instance( tr.pHit );
+			if( pHit != pObject )
+				continue;
+		}
+
+		pClosest = pObject;
+		flMaxDot = flDot;
+	}
+
+	if( pClosest == NULL )
+	{
+		if( m_bPs2UseSent || m_hPs2Useable != NULL )
+			Ps2ClearUseable();
+		return;
+	}
+
+	Vector vecOrigin, vecColor;
+	float flScale;
+	Ps2UseableVisual( pClosest, vecOrigin, vecColor, flScale );
+	m_hPs2Useable = pClosest;
+
+	// Send every frame while active so moving entities (moving doors)
+	// stay aligned and the bracket is re-sent immediately after a map change.
+	MESSAGE_BEGIN( MSG_ONE_UNRELIABLE, gmsgPs2Use, NULL, pev );
+		WRITE_BYTE( 1 );
+		WRITE_COORD( vecOrigin.x );
+		WRITE_COORD( vecOrigin.y );
+		WRITE_COORD( vecOrigin.z );
+		WRITE_BYTE( (int)vecColor.x );
+		WRITE_BYTE( (int)vecColor.y );
+		WRITE_BYTE( (int)vecColor.z );
+		WRITE_COORD( flScale );
+	MESSAGE_END();
+	m_bPs2UseSent = true;
 }
 
 // PS2-style vertical limits for a locked target: feet/ground level to just
@@ -3322,7 +3518,15 @@ void CBasePlayer::Ps2AcquireTarget( void )
 		return;
 
 	m_hTargetedEnemy = pBest;
+	m_hAutoAimTarget = pBest;
 	m_flTargetLostTime = 0.0f;
+
+	if( pBest->MyMonsterPointer() )
+	{
+		m_fOnTarget = 2;
+		if( ((CBaseMonster *)pBest)->IRelationship( this ) < 0 )
+			m_fOnTarget = 3;
+	}
 
 	// Create 4-corner visual marker only when bracket.spr is available.
 	if( m_bHasTargetBracket )
@@ -3418,6 +3622,17 @@ void CBasePlayer::Precache( void )
 		PRECACHE_MODEL( "sprites/bracket.spr" );
 		m_bHasTargetBracket = true;
 	}
+
+	// PS2 use bracket (only when sprite exists)
+	m_bHasUseBracket = false;
+	if( g_engfuncs.pfnGetFileSize( "sprites/bracket_02.spr" ) > 0 )
+	{
+		PRECACHE_MODEL( "sprites/bracket_02.spr" );
+		m_bHasUseBracket = true;
+	}
+	m_hPs2Useable = NULL;
+	m_flNextPs2UseCheck = 0.0f;
+	m_bPs2UseSent = false;
 
 	// init geiger counter vars during spawn and each time
 	// we cross a level transition
@@ -4744,47 +4959,41 @@ void CBasePlayer::EnableControl( BOOL fControl )
 //=========================================================
 Vector CBasePlayer::GetAutoaimVector( float flDelta )
 {
-	if( g_iSkillLevel == SKILL_HARD )
+	m_fAutoaimUpdated = TRUE;
+
+	if( pev->flags & FL_FAKECLIENT )
 	{
+		m_vecAutoAim = Vector( 0, 0, 0 );
+		if( m_vecAutoAim.x != m_lastx ||
+			 m_vecAutoAim.y != m_lasty )
+		{
+			SET_CROSSHAIRANGLE( edict(), -m_vecAutoAim.x, m_vecAutoAim.y );
+
+			m_lastx = m_vecAutoAim.x;
+			m_lasty = m_vecAutoAim.y;
+		}
 		UTIL_MakeVectors( pev->v_angle + pev->punchangle );
 		return gpGlobals->v_forward;
 	}
 
-	if( m_hTargetedEnemy != NULL )
-	{
-		// PS2 lock-on: shots follow the player's exact aim, not auto-aim.
-		m_vecAutoAim = Vector( 0, 0, 0 );
-		if( m_lastx != 0 || m_lasty != 0 )
-		{
-			SET_CROSSHAIRANGLE( edict(), 0, 0 );
-			m_lastx = 0;
-			m_lasty = 0;
-		}
-		m_fOnTarget = FALSE;
-		UTIL_MakeVectors( pev->v_angle + pev->punchangle );
-		return gpGlobals->v_forward;
-	}
+	if( g_iSkillLevel == 3 )
+		flDelta *= 0.5f;
+	else if( g_iSkillLevel != 2 )
+		flDelta += flDelta;
 
 	Vector vecSrc = GetGunPosition();
-	float flDist = 8192.0f;
+	float flDist = 2048;
 
-	// always use non-sticky autoaim
-	// UNDONE: use sever variable to chose!
-	if( 1 || g_iSkillLevel == SKILL_MEDIUM )
-	{
-		m_vecAutoAim = Vector( 0, 0, 0 );
-		// flDelta *= 0.5;
-	}
+	m_vecAutoAim = Vector( 0, 0, 0 );
 
-	BOOL m_fOldTargeting = m_fOnTarget;
-	Vector angles = AutoaimDeflection(vecSrc, flDist, flDelta );
+	BOOL fOldTargeting = m_fOnTarget;
+	Vector angles = AutoaimDeflection( vecSrc, flDist, flDelta );
 
 	// update ontarget if changed
-	if( !g_pGameRules->AllowAutoTargetCrosshair() )
-		m_fOnTarget = 0;
-	else if( m_fOldTargeting != m_fOnTarget )
+	if( fOldTargeting != m_fOnTarget )
 	{
-		m_pActiveItem->UpdateItemInfo();
+		if( m_pActiveItem )
+			m_pActiveItem->UpdateItemInfo();
 	}
 
 	if( angles.x > 180 )
@@ -4796,89 +5005,125 @@ Vector CBasePlayer::GetAutoaimVector( float flDelta )
 	if( angles.y < -180 )
 		angles.y += 360;
 
-	if( angles.x > 25 )
-		angles.x = 25;
-	if( angles.x < -25 )
-		angles.x = -25;
-	if( angles.y > 12 )
-		angles.y = 12;
-	if( angles.y < -12 )
-		angles.y = -12;
-
-	// always use non-sticky autoaim
-	// UNDONE: use sever variable to chose!
-	if( 0 || g_iSkillLevel == SKILL_EASY )
+	if( angles.x > 25 || angles.x < -25 )
 	{
-		m_vecAutoAim = m_vecAutoAim * 0.67f + angles * 0.33f;
+		angles = Vector( 0, 0, 0 );
+		m_hAutoAimTarget = NULL;
+		if( !(CBaseEntity *)m_hTargetedEnemy )
+			m_fOnTarget = 1;
+	}
+
+	if( !(CBaseEntity *)m_hTargetedEnemy )
+	{
+		float t = gpGlobals->frametime * 8;
+		if( t > 1 )
+			t = 1;
+		m_vecAutoAim = m_vecAutoAimPrev * ( 1 - t ) + angles * t;
 	}
 	else
 	{
-		m_vecAutoAim = angles * 0.9f;
+		m_vecAutoAim = angles;
 	}
-
-	// m_vecAutoAim = m_vecAutoAim * 0.99;
+	m_vecAutoAimPrev = m_vecAutoAim;
 
 	// Don't send across network if sv_aim is 0
-	if( g_psv_aim->value && g_psv_allow_autoaim && g_psv_allow_autoaim->value )
+	if( g_psv_aim->value != 0 )
 	{
-		if( m_vecAutoAim.x != m_lastx || m_vecAutoAim.y != m_lasty )
+		if( m_vecAutoAim.x != m_lastx ||
+			 m_vecAutoAim.y != m_lasty )
 		{
 			SET_CROSSHAIRANGLE( edict(), -m_vecAutoAim.x, m_vecAutoAim.y );
 
-			m_lastx = (int)m_vecAutoAim.x;
-			m_lasty = (int)m_vecAutoAim.y;
+			m_lastx = m_vecAutoAim.x;
+			m_lasty = m_vecAutoAim.y;
 		}
 	}
 
-	// ALERT( at_console, "%f %f\n", angles.x, angles.y );
-
-	UTIL_MakeVectors( pev->v_angle + pev->punchangle + m_vecAutoAim );
+	UTIL_MakeVectors( pev->v_angle + pev->punchangle );
 	return gpGlobals->v_forward;
 }
 
+// PS2: m_fOnTarget vale 1 (sem alvo), 2 (monstro) ou 3 (monstro amigo);
+// o inimigo travado (m_hTargetedEnemy) tem prioridade e é mirado no último
+// attachment. O motor Xash3D não expõe TraceLineNoEnts; UTIL_TraceLine é usado.
 Vector CBasePlayer::AutoaimDeflection( Vector &vecSrc, float flDist, float flDelta )
 {
-	edict_t *pEdict = g_engfuncs.pfnPEntityOfEntIndex( 1 );
-	CBaseEntity *pEntity;
-	float bestdot;
-	Vector bestdir;
-	edict_t *bestent;
+	edict_t		*pEdict = g_engfuncs.pfnPEntityOfEntIndex( 1 );
+	CBaseEntity	*pEntity;
+	float		bestdot;
+	Vector		bestdir;
+	Vector		vecTarget;
+	edict_t		*bestent;
 	TraceResult tr;
 
-	if( !( g_psv_aim->value && g_psv_allow_autoaim && g_psv_allow_autoaim->value ))
+	if( g_psv_aim->value == 0 )
 	{
-		m_fOnTarget = FALSE;
+		if( !(CBaseEntity *)m_hTargetedEnemy )
+			m_fOnTarget = TRUE;
 		return g_vecZero;
 	}
 
-	if( m_hTargetedEnemy != NULL )
+	if( (CBaseEntity *)m_hTargetedEnemy && !((CBaseEntity *)m_hTargetedEnemy)->pev->deadflag
+		&& ((CBaseEntity *)m_hTargetedEnemy)->pev->takedamage != DAMAGE_NO
+		&& !(((CBaseEntity *)m_hTargetedEnemy)->pev->effects & EF_NODRAW) )
 	{
-		// PS2 lock-on: no auto-aim deflection while a target is locked.
-		m_vecAutoAim = Vector( 0, 0, 0 );
-		m_fOnTarget = FALSE;
-		return g_vecZero;
+		if( ( pev->waterlevel != 3 && ((CBaseEntity *)m_hTargetedEnemy)->pev->waterlevel == 3 )
+			|| ( pev->waterlevel == 3 && ((CBaseEntity *)m_hTargetedEnemy)->pev->waterlevel != 3 ) )
+		{
+			Ps2ReleaseTarget();
+		}
+		else
+		{
+			((CBaseAnimating *)(CBaseEntity *)m_hTargetedEnemy)->GetLastAttachment( vecTarget );
+			bestdir = ( vecTarget - vecSrc ).Normalize();
+			bestdir = UTIL_VecToAngles( bestdir );
+			bestdir.x = -bestdir.x;
+			bestdir = bestdir - pev->v_angle;
+
+			if( ((CBaseEntity *)m_hTargetedEnemy)->MyMonsterPointer() )
+			{
+				m_fOnTarget = 2;
+				if( ((CBaseMonster *)(CBaseEntity *)m_hTargetedEnemy)->IRelationship( this ) < 0 )
+					m_fOnTarget = 3;
+			}
+			return bestdir;
+		}
 	}
 
-	UTIL_MakeVectors( pev->v_angle + pev->punchangle + m_vecAutoAim );
+	UTIL_MakeVectors( pev->v_angle + m_vecAutoAim );
 
 	// try all possible entities
 	bestdir = gpGlobals->v_forward;
-	bestdot = flDelta; // +- 10 degrees
+	bestdot = flDelta;
 	bestent = NULL;
 
-	m_fOnTarget = FALSE;
+	m_fOnTarget = TRUE;
 
 	UTIL_TraceLine( vecSrc, vecSrc + bestdir * flDist, dont_ignore_monsters, edict(), &tr );
 
-	if( tr.pHit && tr.pHit->v.takedamage != DAMAGE_NO )
+	if( tr.pHit && tr.pHit->v.takedamage != DAMAGE_NO && !( tr.pHit->v.effects & EF_NODRAW ) && !( tr.pHit->v.spawnflags & 0x80000 ) )
 	{
 		// don't look through water
-		if( !( ( pev->waterlevel != 3 && tr.pHit->v.waterlevel == 3 ) || ( pev->waterlevel == 3 && tr.pHit->v.waterlevel == 0 ) ) )
+		if( !( ( pev->waterlevel != 3 && tr.pHit->v.waterlevel == 3 )
+			|| ( pev->waterlevel == 3 && tr.pHit->v.waterlevel == 0 ) ) )
 		{
 			if( tr.pHit->v.takedamage == DAMAGE_AIM )
-				m_fOnTarget = TRUE;
+			{
+				m_hAutoAimTarget = Instance( tr.pHit );
+				if( ((CBaseEntity *)m_hAutoAimTarget)->MyMonsterPointer() )
+				{
+					m_fOnTarget = 2;
+					if( ((CBaseMonster *)(CBaseEntity *)m_hAutoAimTarget)->IRelationship( this ) < 0 )
+						m_fOnTarget = 3;
+				}
 
-			return m_vecAutoAim;
+				((CBaseAnimating *)(CBaseEntity *)m_hAutoAimTarget)->GetLastAttachment( vecTarget );
+				bestdir = ( vecTarget - vecSrc ).Normalize();
+				bestdir = UTIL_VecToAngles( bestdir );
+				bestdir.x = -bestdir.x;
+				bestdir = bestdir - pev->v_angle;
+				return bestdir;
+			}
 		}
 	}
 
@@ -4895,9 +5140,9 @@ Vector CBasePlayer::AutoaimDeflection( Vector &vecSrc, float flDist, float flDel
 			continue;
 		if( pEdict == edict() )
 			continue;
-		//if( pev->team > 0 && pEdict->v.team == pev->team )
-		//	continue;	// don't aim at teammate
 		if( !g_pGameRules->ShouldAutoAim( this, pEdict ) )
+			continue;
+		if( pEdict->v.effects & EF_NODRAW )
 			continue;
 
 		pEntity = Instance( pEdict );
@@ -4908,10 +5153,16 @@ Vector CBasePlayer::AutoaimDeflection( Vector &vecSrc, float flDist, float flDel
 			continue;
 
 		// don't look through water
-		if( ( pev->waterlevel != 3 && pEntity->pev->waterlevel == 3 ) || ( pev->waterlevel == 3 && pEntity->pev->waterlevel == 0 ) )
+		if( ( pev->waterlevel != 3 && pEntity->pev->waterlevel == 3 )
+			|| ( pev->waterlevel == 3 && pEntity->pev->waterlevel == 0 ) )
 			continue;
 
-		center = pEntity->BodyTarget( vecSrc );
+		if( !pEntity->MyMonsterPointer() )
+			continue;
+		if( pEntity->pev->spawnflags & 0x80000 )
+			continue;
+
+		center = pEntity->Center();
 
 		dir = ( center - vecSrc ).Normalize();
 
@@ -4919,28 +5170,18 @@ Vector CBasePlayer::AutoaimDeflection( Vector &vecSrc, float flDist, float flDel
 		if( DotProduct( dir, gpGlobals->v_forward ) < 0 )
 			continue;
 
-		dot = fabs( DotProduct( dir, gpGlobals->v_right ) ) + fabs( DotProduct( dir, gpGlobals->v_up ) ) * 0.5f;
+		dot = fabsf( DotProduct( dir, gpGlobals->v_right ) )
+			+ fabsf( DotProduct( dir, gpGlobals->v_up ) ) * 0.5f;
 
 		// tweek for distance
 		dot *= 1.0f + 0.2f * ( ( center - vecSrc ).Length() / flDist );
 
 		if( dot > bestdot )
-			continue;	// to far to turn
+			continue;	// too far to turn
 
 		UTIL_TraceLine( vecSrc, center, dont_ignore_monsters, edict(), &tr );
 		if( tr.flFraction != 1.0f && tr.pHit != pEdict )
-		{
-			// ALERT( at_console, "hit %s, can't see %s\n", STRING( tr.pHit->v.classname ), STRING( pEdict->v.classname ) );
 			continue;
-		}
-
-		// don't shoot at friends
-		if( IRelationship( pEntity ) < 0 )
-		{
-			if( !pEntity->IsPlayer() && !g_pGameRules->IsDeathmatch() )
-				// ALERT( at_console, "friend\n" );
-				continue;
-		}
 
 		// can shoot at this one
 		bestdot = dot;
@@ -4952,14 +5193,19 @@ Vector CBasePlayer::AutoaimDeflection( Vector &vecSrc, float flDist, float flDel
 	{
 		bestdir = UTIL_VecToAngles( bestdir );
 		bestdir.x = -bestdir.x;
-		bestdir = bestdir - pev->v_angle - pev->punchangle;
+		bestdir = bestdir - pev->v_angle;
 
-		if( bestent->v.takedamage == DAMAGE_AIM )
-			m_fOnTarget = TRUE;
-
+		m_hAutoAimTarget = (CBaseEntity *)GET_PRIVATE( bestent );
+		if( ((CBaseEntity *)m_hAutoAimTarget)->MyMonsterPointer() )
+		{
+			m_fOnTarget = 2;
+			if( ((CBaseMonster *)(CBaseEntity *)m_hAutoAimTarget)->IRelationship( this ) < 0 )
+				m_fOnTarget = 3;
+		}
 		return bestdir;
 	}
 
+	m_hAutoAimTarget = NULL;
 	return Vector( 0, 0, 0 );
 }
 
@@ -4970,7 +5216,8 @@ void CBasePlayer::ResetAutoaim()
 		m_vecAutoAim = Vector( 0, 0, 0 );
 		SET_CROSSHAIRANGLE( edict(), 0, 0 );
 	}
-	m_fOnTarget = FALSE;
+	if( !(CBaseEntity *)m_hTargetedEnemy )
+		m_fOnTarget = TRUE;
 }
 
 /*

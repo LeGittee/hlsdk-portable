@@ -31,6 +31,8 @@ extern float g_lastFOV;			// Vit_amiN
 
 extern void PS2_SetTargetLockData( float x, float y, float bottomZ, float topZ );
 extern void PS2_ClearTargetLock( void );
+extern void PS2_SetUseBracketData( float x, float y, float z, int r, int g, int b, float scale );
+extern void PS2_ClearUseBracket( void );
 
 /// USER-DEFINED SERVER MESSAGE HANDLERS
 
@@ -55,6 +57,34 @@ int CHud::MsgFunc_Ps2Target( const char *pszName, int iSize, void *pbuf )
 	float flBottomZ = READ_COORD();
 	float flTopZ = READ_COORD();
 	PS2_SetTargetLockData( flX, flY, flBottomZ, flTopZ );
+
+	return 1;
+}
+
+int CHud::MsgFunc_Ps2Use( const char *pszName, int iSize, void *pbuf )
+{
+	if( iSize < 12 )
+	{
+		PS2_ClearUseBracket();
+		return 1;
+	}
+
+	BEGIN_READ( pbuf, iSize );
+	int iActive = READ_BYTE();
+	if( !iActive )
+	{
+		PS2_ClearUseBracket();
+		return 1;
+	}
+
+	float flX = READ_COORD();
+	float flY = READ_COORD();
+	float flZ = READ_COORD();
+	int r = READ_BYTE();
+	int g = READ_BYTE();
+	int b = READ_BYTE();
+	float flScale = READ_COORD();
+	PS2_SetUseBracketData( flX, flY, flZ, r, g, b, flScale );
 
 	return 1;
 }
@@ -85,6 +115,9 @@ int CHud::MsgFunc_ResetHUD( const char *pszName, int iSize, void *pbuf )
 	m_inScope = false;
 
 	PS2_ClearTargetLock();
+	PS2_ClearUseBracket();
+	extern void PS2_UseBracket_VidInit( void );
+	PS2_UseBracket_VidInit();
 
 	return 1;
 }

@@ -352,6 +352,8 @@ int CCrowbar::Swing( int fFirst )
 #if CROWBAR_IDLE_ANIM
 void CCrowbar::WeaponIdle( void )
 {
+	m_pPlayer->GetAutoaimVector( AUTOAIM_10DEGREES );
+
 	if( m_flTimeWeaponIdle < UTIL_WeaponTimeBase() )
 	{
 		int iAnim;
@@ -376,5 +378,10 @@ void CCrowbar::WeaponIdle( void )
 		}
 		SendWeaponAnim( iAnim );
 	}
+}
+#else
+void CCrowbar::WeaponIdle( void )
+{
+	m_pPlayer->GetAutoaimVector( AUTOAIM_10DEGREES );
 }
 #endif

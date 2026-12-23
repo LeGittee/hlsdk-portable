@@ -794,15 +794,7 @@ int CBasePlayerWeapon::UpdateClientData( CBasePlayer *pPlayer )
 	BOOL bSend = FALSE;
 	int state = 0;
 	if( pPlayer->m_pActiveItem == this )
-	{
-		// PS2 lock-on: never switch to the auto-aim crosshair sprite while locked.
-		if( pPlayer->m_hTargetedEnemy != NULL )
-			state = 1;
-		else if( pPlayer->m_fOnTarget )
-			state = WEAPON_IS_ONTARGET;
-		else
-			state = 1;
-	}
+		state = pPlayer->m_fOnTarget;
 
 	// Forcing send of all data!
 	if( !pPlayer->m_fWeapon )
@@ -827,11 +819,14 @@ int CBasePlayerWeapon::UpdateClientData( CBasePlayer *pPlayer )
 
 	if( bSend )
 	{
-		MESSAGE_BEGIN( MSG_ONE, gmsgCurWeapon, NULL, pPlayer->pev );
-			WRITE_BYTE( state );
-			WRITE_BYTE( m_iId );
-			WRITE_BYTE( m_iClip );
-		MESSAGE_END();
+		if( !( pPlayer->pev->flags & FL_FAKECLIENT ) )
+		{
+			MESSAGE_BEGIN( MSG_ONE, gmsgCurWeapon, NULL, pPlayer->pev );
+				WRITE_BYTE( state );
+				WRITE_BYTE( m_iId );
+				WRITE_BYTE( m_iClip );
+			MESSAGE_END();
+		}
 
 		m_iClientClip = m_iClip;
 		m_iClientWeaponState = state;

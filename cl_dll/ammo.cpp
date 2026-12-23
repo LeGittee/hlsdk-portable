@@ -51,11 +51,88 @@ int g_weaponselect = 0;
 static const char *PS2_CROSSHAIR_SPRITE = "sprites/ps2_crosshairs.spr";
 static HSPRITE g_hPs2Crosshairs = 0;
 static bool g_bPs2CrosshairsChecked = false;
+// PS2 autoaim reticle is a separate 34x34 tile (lock.spr), not part of the
+// crosshairs atlas. Converted for Xash3D transparency.
+static const char *PS2_AUTOAIM_SPRITE = "sprites/lock.spr";
+static HSPRITE g_hPs2Autoaim = 0;
+static bool g_bPs2AutoaimChecked = false;
 
 static void PS2_ResetCrosshairs( void )
 {
 	g_hPs2Crosshairs = 0;
 	g_bPs2CrosshairsChecked = false;
+	g_hPs2Autoaim = 0;
+	g_bPs2AutoaimChecked = false;
+}
+
+static HSPRITE PS2_LoadAutoaim( void )
+{
+	if( !g_bPs2AutoaimChecked )
+	{
+		g_bPs2AutoaimChecked = true;
+		g_hPs2Autoaim = 0;
+
+		int iLength = 0;
+		byte *pbuf = gEngfuncs.COM_LoadFile( PS2_AUTOAIM_SPRITE, 0, &iLength );
+		if( pbuf && iLength > 0 )
+		{
+			gEngfuncs.COM_FreeFile( pbuf );
+			g_hPs2Autoaim = SPR_Load( PS2_AUTOAIM_SPRITE );
+		}
+	}
+
+	return g_hPs2Autoaim;
+}
+
+// Apply the PS2 autoaim reticle for the active weapon. Weapons whose PC
+// sprite table has no autoaim entry (or no crosshair entry at all, such as
+// weapon_crowbar) still get the 34x34 lock.spr reticle. State: 2 = enemy,
+// 3 = ally, anything else = HUD colour.
+static void PS2_ApplyAutoaimCrosshair( WEAPON *pWeapon, int iState )
+{
+	wrect_t nullrc = {0,};
+	HSPRITE hAutoaim = 0;
+	wrect_t rcAutoaim = {0,};
+
+	if( pWeapon && pWeapon->hAutoaim )
+	{
+		hAutoaim = pWeapon->hAutoaim;
+		rcAutoaim = pWeapon->rcAutoaim;
+	}
+
+	if( !hAutoaim )
+	{
+		hAutoaim = PS2_LoadAutoaim();
+		if( hAutoaim )
+		{
+			rcAutoaim.left = 0;
+			rcAutoaim.top = 0;
+			rcAutoaim.right = 34;
+			rcAutoaim.bottom = 34;
+		}
+	}
+
+	if( !hAutoaim )
+	{
+		SetCrosshair( 0, nullrc, 0, 0, 0 );
+		return;
+	}
+
+	int r, g, b;
+	if( iState == 3 )
+	{
+		r = 0; g = 255; b = 0;
+	}
+	else if( iState == 2 )
+	{
+		r = 192; g = 0; b = 0;
+	}
+	else
+	{
+		UnpackRGB( r, g, b, g_iHudColor );
+	}
+
+	SetCrosshair( hAutoaim, rcAutoaim, r, g, b );
 }
 
 static HSPRITE PS2_LoadCrosshairs( void )
@@ -111,6 +188,7 @@ void WeaponsResource::LoadWeaponSprites( WEAPON *pWeapon )
 {
 	int i, iRes;
 	HSPRITE hPs2Crosshairs = PS2_LoadCrosshairs();
+	HSPRITE hPs2Autoaim = PS2_LoadAutoaim();
 
 	iRes = GetSpriteRes( ScreenWidth, ScreenHeight );
 	// The PS2 atlas has the same rects as the 640 PC atlas. Force that
@@ -157,14 +235,25 @@ void WeaponsResource::LoadWeaponSprites( WEAPON *pWeapon )
 	p = GetSpriteList( pList, "autoaim", iCrosshairRes, i );
 	if( p )
 	{
-		if( hPs2Crosshairs )
+		if( hPs2Autoaim )
+		{
+			pWeapon->hAutoaim = hPs2Autoaim;
+			pWeapon->rcAutoaim.left = 0;
+			pWeapon->rcAutoaim.top = 0;
+			pWeapon->rcAutoaim.right = 34;
+			pWeapon->rcAutoaim.bottom = 34;
+		}
+		else if( hPs2Crosshairs )
+		{
 			pWeapon->hAutoaim = hPs2Crosshairs;
+			pWeapon->rcAutoaim = p->rc;
+		}
 		else
 		{
 			sprintf( sz, "sprites/%s.spr", p->szSprite );
 			pWeapon->hAutoaim = SPR_Load( sz );
+			pWeapon->rcAutoaim = p->rc;
 		}
-		pWeapon->rcAutoaim = p->rc;
 	}
 	else
 		pWeapon->hAutoaim = 0;
@@ -388,15 +477,10 @@ int CHudAmmo::VidInit( void )
 	// If we've already loaded weapons, let's get new sprites
 	gWR.LoadAllWeaponSprites();
 
-	// Re-apply crosshair for the current weapon immediately so it is visible
-	// right after map load (without waiting for the first shot/state update).
+	// Re-apply autoaim reticle for the current weapon immediately so it is
+	// visible right after map load (without waiting for the first state update).
 	if( m_pWeapon && !( gHUD.m_iHideHUDDisplay & ( HIDEHUD_WEAPONS | HIDEHUD_ALL ) ) )
-	{
-		if( !gHUD.m_inScope )
-			SetCrosshair( m_pWeapon->hCrosshair, m_pWeapon->rcCrosshair, 255, 255, 255 );
-		else
-			SetCrosshair( m_pWeapon->hZoomedCrosshair, m_pWeapon->rcZoomedCrosshair, 255, 255, 255 );
-	}
+		PS2_ApplyAutoaimCrosshair( m_pWeapon, 1 );
 
 	const int res = GetSpriteRes( ScreenWidth, ScreenHeight );
 	int factor;
@@ -606,6 +690,8 @@ int CHudAmmo::MsgFunc_ItemPickup( const char *pszName, int iSize, void *pbuf )
 
 int CHudAmmo::MsgFunc_HideWeapon( const char *pszName, int iSize, void *pbuf )
 {
+	wrect_t nullrc = {0,};
+
 	BEGIN_READ( pbuf, iSize );
 	
 	gHUD.m_iHideHUDDisplay = READ_BYTE();
@@ -615,14 +701,12 @@ int CHudAmmo::MsgFunc_HideWeapon( const char *pszName, int iSize, void *pbuf )
 
 	if( gHUD.m_iHideHUDDisplay & ( HIDEHUD_WEAPONS | HIDEHUD_ALL ) )
 	{
-		wrect_t nullrc = {0,};
 		gpActiveSel = NULL;
 		SetCrosshair( 0, nullrc, 0, 0, 0 );
 	}
 	else
 	{
-		if( m_pWeapon )
-			SetCrosshair( m_pWeapon->hCrosshair, m_pWeapon->rcCrosshair, 255, 255, 255 );
+		PS2_ApplyAutoaimCrosshair( m_pWeapon, 1 );
 	}
 
 	return 1;
@@ -643,8 +727,19 @@ int CHudAmmo::MsgFunc_CurWeapon( const char *pszName, int iSize, void *pbuf )
 	int iId = READ_CHAR();
 	int iClip = READ_CHAR();
 
-	// PS2-style target lock is handled separately; CurWeapon's on-target
-	// bit must not swap in the PS2 autoaim sprite, so keep the normal crosshair.
+	// Is player dead? (PS2 sends -1/-1 and clears the crosshair)
+	if( ( iId == -1 ) && ( iClip == -1 ) )
+	{
+		SetCrosshair( 0, nullrc, 0, 0, 0 );
+		m_pWeapon = NULL;
+		gpActiveSel = NULL;
+		if( g_iUser1 != OBS_IN_EYE )
+			gHUD.m_fPlayerDead = TRUE;
+		return 1;
+	}
+
+	if( g_iUser1 != OBS_IN_EYE )
+		gHUD.m_fPlayerDead = FALSE;
 
 	if( iId < 1 )
 	{
@@ -652,18 +747,6 @@ int CHudAmmo::MsgFunc_CurWeapon( const char *pszName, int iSize, void *pbuf )
 		// Clear out the weapon so we don't keep drawing the last active weapon's ammo. - Solokiller
 		m_pWeapon = 0;
 		return 0;
-	}
-
-	if( g_iUser1 != OBS_IN_EYE )
-	{
-		// Is player dead???
-		if( ( iId == -1 ) && ( iClip == -1 ) )
-		{
-			gHUD.m_fPlayerDead = TRUE;
-			gpActiveSel = NULL;
-			return 1;
-		}
-		gHUD.m_fPlayerDead = FALSE;
 	}
 
 	WEAPON *pWeapon = gWR.GetWeapon( iId );
@@ -683,10 +766,9 @@ int CHudAmmo::MsgFunc_CurWeapon( const char *pszName, int iSize, void *pbuf )
 
 	if( !( gHUD.m_iHideHUDDisplay & ( HIDEHUD_WEAPONS | HIDEHUD_ALL ) ) )
 	{
-		if( !gHUD.m_inScope )
-			SetCrosshair( m_pWeapon->hCrosshair, m_pWeapon->rcCrosshair, 255, 255, 255 );
-		else
-			SetCrosshair( m_pWeapon->hZoomedCrosshair, m_pWeapon->rcZoomedCrosshair, 255, 255, 255 );
+		// Fall back to lock.spr for active weapons without their own
+		// crosshair/autoaim entry (notably weapon_crowbar).
+		PS2_ApplyAutoaimCrosshair( m_pWeapon, iState );
 	}
 
 	m_fFade = 200.0f; //!!!
@@ -925,6 +1007,20 @@ int CHudAmmo::Draw( float flTime )
 
 	if( !m_pWeapon )
 		return 0;
+
+	// PS2: fixed centre crosshair (the engine draws the autoaim reticle from
+	// SetCrosshair crosshairangle, this one stays at the screen centre).
+	// Only weapons with a real crosshair sprite draw this inner reticle;
+	// weapons without one (e.g. crowbar) keep only the outer lock.spr diamond.
+	if( m_pWeapon->hCrosshair &&
+		m_pWeapon->rcCrosshair.right > m_pWeapon->rcCrosshair.left &&
+		m_pWeapon->rcCrosshair.bottom > m_pWeapon->rcCrosshair.top )
+	{
+		int cx = ScreenWidth / 2 - ( m_pWeapon->rcCrosshair.right - m_pWeapon->rcCrosshair.left ) / 2;
+		int cy = ScreenHeight / 2 - ( m_pWeapon->rcCrosshair.bottom - m_pWeapon->rcCrosshair.top ) / 2;
+		SPR_Set( m_pWeapon->hCrosshair, 255, 255, 255 );
+		SPR_DrawHoles( 0, cx, cy, &m_pWeapon->rcCrosshair );
+	}
 
 	WEAPON *pw = m_pWeapon; // shorthand
 

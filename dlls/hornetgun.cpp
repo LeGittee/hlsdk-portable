@@ -277,6 +277,8 @@ void CHgun::Reload( void )
 
 void CHgun::WeaponIdle( void )
 {
+	m_pPlayer->GetAutoaimVector( AUTOAIM_10DEGREES );
+
 	Reload();
 
 	if( m_flTimeWeaponIdle > UTIL_WeaponTimeBase() )
