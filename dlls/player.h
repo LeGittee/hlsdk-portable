@@ -170,7 +170,6 @@ public:
 
 	EHANDLE			m_hTargetedEnemy;	// PS2 lock-on target
 	EHANDLE			m_hTargetSpots[4];	// PS2 lock-on marker entities (4 corners)
-	float			m_flTargetLostTime;	// grace timer when target briefly not visible
 	bool			m_bHasTargetBracket;	// PS2 lock-on: bracket.spr available
 	bool			m_bPs2TargetSent;	// PS2 lock-on: client has active target data
 
