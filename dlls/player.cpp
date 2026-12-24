@@ -139,12 +139,19 @@ void CTargetSpot::Spawn( void )
 
 void CTargetSpot::TrackThink( void )
 {
-	bool bTargetActive = m_hTarget != NULL && m_hTarget->IsAlive()
-		&& m_hTarget->pev->deadflag == DEAD_NO
-		&& m_hTarget->pev->takedamage != DAMAGE_NO
-		&& !( m_hTarget->pev->effects & EF_NODRAW );
+	bool bTargetActive = m_hTarget != NULL;
 	if( bTargetActive && FClassnameIs( m_hTarget->pev, "func_guntarget" ) )
-		bTargetActive = m_hTarget->pev->health > 0.0f;
+	{
+		// Active shooting range targets use their damage state, not health.
+		bTargetActive = m_hTarget->pev->takedamage != DAMAGE_NO
+			&& !FBitSet( m_hTarget->pev->effects, EF_NODRAW );
+	}
+	else if( bTargetActive )
+	{
+		bTargetActive = m_hTarget->IsAlive()
+			&& m_hTarget->pev->takedamage != DAMAGE_NO
+			&& !FBitSet( m_hTarget->pev->effects, EF_NODRAW );
+	}
 
 	if( !bTargetActive )
 	{
@@ -3466,11 +3473,11 @@ static bool Ps2IsGunTargetEntity( CBaseEntity *pEntity )
 
 static bool Ps2IsActiveGunTarget( CBaseEntity *pEntity )
 {
+	// func_guntarget targets are active by damage state; their health may be
+	// 0 or negative while still active on the rails.
 	return Ps2IsGunTargetEntity( pEntity ) &&
-	       pEntity->pev->deadflag == DEAD_NO &&
 	       pEntity->pev->takedamage != DAMAGE_NO &&
-	       pEntity->pev->health > 0.0f &&
-	       !( pEntity->pev->effects & EF_NODRAW );
+	       !FBitSet( pEntity->pev->effects, EF_NODRAW );
 }
 
 // PS2-style vertical limits for a locked target: feet/ground level to just
@@ -3509,7 +3516,7 @@ static bool Ps2TargetVisible( CBaseEntity *pViewer, CBaseEntity *pTarget )
 	// func_guntarget is a brush model whose entity origin is 0 0 0: trace to
 	// the bounding box center and accept the target brush itself as the hit.
 	TraceResult tr;
-	UTIL_TraceLine( pViewer->EyePosition(), pTarget->Center(), dont_ignore_monsters, ignore_glass, ENT( pViewer->pev ), &tr );
+	UTIL_TraceLine( pViewer->EyePosition(), pTarget->Center(), dont_ignore_monsters, dont_ignore_glass, ENT( pViewer->pev ), &tr );
 	return tr.flFraction == 1.0f || tr.pHit == ENT( pTarget->pev );
 }
 
@@ -3625,14 +3632,22 @@ void CBasePlayer::Ps2TrackTarget( void )
 	if( pTarget == NULL )
 		return;
 
+	bool bTargetActive;
+	if( Ps2IsGunTargetEntity( pTarget ) )
+	{
+		bTargetActive = Ps2IsActiveGunTarget( pTarget );
+	}
+	else
+	{
+		bTargetActive = pTarget->pev->deadflag == DEAD_NO
+			&& pTarget->pev->takedamage != DAMAGE_NO
+			&& !FBitSet( pTarget->pev->effects, EF_NODRAW );
+	}
+
 	// PS2 Ps2TrackTarget: keep the lock as long as the player and target are
 	// alive/active (and not explicitly excluded), regardless of line of sight
 	// or occlusion time.
-	if( Ps2IsExcludedTarget( pTarget )
-		|| !IsAlive() || pTarget->pev->deadflag != DEAD_NO
-		|| pTarget->pev->takedamage == DAMAGE_NO
-		|| ( Ps2IsGunTargetEntity( pTarget ) && pTarget->pev->health <= 0.0f )
-		|| ( pTarget->pev->effects & EF_NODRAW ) )
+	if( Ps2IsExcludedTarget( pTarget ) || !IsAlive() || !bTargetActive )
 	{
 		Ps2ReleaseTarget();
 		return;
@@ -5112,7 +5127,7 @@ Vector CBasePlayer::GetAutoaimVector( float flDelta )
 				continue;
 
 			TraceResult tr;
-			UTIL_TraceLine( vecSrc, center, dont_ignore_monsters, pEntity->edict(), &tr );
+			UTIL_TraceLine( vecSrc, center, dont_ignore_monsters, dont_ignore_glass, pEntity->edict(), &tr );
 			if( tr.flFraction != 1.0f || tr.fStartSolid )
 				continue;
 
@@ -5221,10 +5236,13 @@ Vector CBasePlayer::AutoaimDeflection( Vector &vecSrc, float flDist, float flDel
 		Ps2ReleaseTarget();
 
 	CBaseEntity *pLockedTarget = (CBaseEntity *)m_hTargetedEnemy;
-	if( pLockedTarget && !pLockedTarget->pev->deadflag
-		&& pLockedTarget->pev->takedamage != DAMAGE_NO
-		&& ( !Ps2IsGunTargetEntity( pLockedTarget ) || pLockedTarget->pev->health > 0.0f )
-		&& !( pLockedTarget->pev->effects & EF_NODRAW ) )
+	bool bLockedGunTarget = Ps2IsGunTargetEntity( pLockedTarget );
+	bool bLockedTargetActive = bLockedGunTarget
+		? Ps2IsActiveGunTarget( pLockedTarget )
+		: ( pLockedTarget && !pLockedTarget->pev->deadflag
+			&& pLockedTarget->pev->takedamage != DAMAGE_NO
+			&& !FBitSet( pLockedTarget->pev->effects, EF_NODRAW ) );
+	if( bLockedTargetActive )
 	{
 		if( ( pev->waterlevel != 3 && pLockedTarget->pev->waterlevel == 3 )
 			|| ( pev->waterlevel == 3 && pLockedTarget->pev->waterlevel != 3 ) )
@@ -5233,7 +5251,6 @@ Vector CBasePlayer::AutoaimDeflection( Vector &vecSrc, float flDist, float flDel
 		}
 		else
 		{
-			bool bLockedGunTarget = Ps2IsGunTargetEntity( pLockedTarget );
 			if( bLockedGunTarget )
 			{
 				vecTarget = VecBModelOrigin( pLockedTarget->pev );
@@ -5267,7 +5284,7 @@ Vector CBasePlayer::AutoaimDeflection( Vector &vecSrc, float flDist, float flDel
 
 	m_fOnTarget = TRUE;
 
-	UTIL_TraceLine( vecSrc, vecSrc + bestdir * flDist, dont_ignore_monsters, edict(), &tr );
+	UTIL_TraceLine( vecSrc, vecSrc + bestdir * flDist, dont_ignore_monsters, dont_ignore_glass, edict(), &tr );
 
 	CBaseEntity *pHit = tr.pHit ? Instance( tr.pHit ) : NULL;
 	bool bHitGunTarget = pHit && Ps2IsGunTargetEntity( pHit );
@@ -5382,13 +5399,13 @@ Vector CBasePlayer::AutoaimDeflection( Vector &vecSrc, float flDist, float flDel
 		{
 			// Ignore the target brush itself: its VecBModelOrigin center is
 			// inside its own hitbox, so an unobstructed ray must reach fraction 1.
-			UTIL_TraceLine( vecSrc, center, dont_ignore_monsters, pEntity->edict(), &tr );
+			UTIL_TraceLine( vecSrc, center, dont_ignore_monsters, dont_ignore_glass, pEntity->edict(), &tr );
 			if( tr.flFraction != 1.0f || tr.fStartSolid )
 				continue;
 		}
 		else
 		{
-			UTIL_TraceLine( vecSrc, center, dont_ignore_monsters, edict(), &tr );
+			UTIL_TraceLine( vecSrc, center, dont_ignore_monsters, dont_ignore_glass, edict(), &tr );
 			if( tr.flFraction != 1.0f && tr.pHit != pEdict )
 				continue;
 		}
