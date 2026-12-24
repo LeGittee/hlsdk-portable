@@ -5074,8 +5074,9 @@ Vector CBasePlayer::GetAutoaimVector( float flDelta )
 	// PS2: func_guntarget are brush models whose entity origin stays at 0 0 0.
 	// Do not filter them by FL_MONSTER or by entity origin: scan a world-space
 	// box around the player (absmin/absmax bounds), accept active gun targets,
-	// and trace to their VecBModelOrigin while ignoring the target brush itself
-	// (its center lies inside its own hitbox).
+	// and trace to their VecBModelOrigin while ignoring the player edict (same
+	// as Ps2TargetVisible): walls and glass still block, hitting the target
+	// brush itself validates the line of sight.
 	if( g_psv_aim->value != 0 && !(CBaseEntity *)m_hTargetedEnemy
 		&& !(CBaseEntity *)m_hAutoAimTarget )
 	{
@@ -5127,8 +5128,8 @@ Vector CBasePlayer::GetAutoaimVector( float flDelta )
 				continue;
 
 			TraceResult tr;
-			UTIL_TraceLine( vecSrc, center, dont_ignore_monsters, dont_ignore_glass, pEntity->edict(), &tr );
-			if( tr.flFraction != 1.0f || tr.fStartSolid )
+			UTIL_TraceLine( vecSrc, center, dont_ignore_monsters, dont_ignore_glass, edict(), &tr );
+			if( tr.flFraction != 1.0f && tr.pHit != pEntity->edict() )
 				continue;
 
 			bestGunDot = dot;
@@ -5397,10 +5398,10 @@ Vector CBasePlayer::AutoaimDeflection( Vector &vecSrc, float flDist, float flDel
 
 		if( bGunTarget )
 		{
-			// Ignore the target brush itself: its VecBModelOrigin center is
-			// inside its own hitbox, so an unobstructed ray must reach fraction 1.
-			UTIL_TraceLine( vecSrc, center, dont_ignore_monsters, dont_ignore_glass, pEntity->edict(), &tr );
-			if( tr.flFraction != 1.0f || tr.fStartSolid )
+			// Ignore the player edict, as in Ps2TargetVisible: walls and glass
+			// still block, while hitting the target brush validates the trace.
+			UTIL_TraceLine( vecSrc, center, dont_ignore_monsters, dont_ignore_glass, edict(), &tr );
+			if( tr.flFraction != 1.0f && tr.pHit != pEntity->edict() )
 				continue;
 		}
 		else
