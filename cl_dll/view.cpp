@@ -104,6 +104,10 @@ cvar_t	*cl_bobup;
 cvar_t	*cl_waterdist;
 cvar_t	*cl_chasedist;
 
+// PS2 camera tilt cvars, registered in V_Init()
+cvar_t	*ps2_rollangle;
+cvar_t	*ps2_rollspeed;
+
 // These cvars are not registered (so users can't cheat), so set the ->value field directly
 // Register these cvars in V_Init() if needed for easy tweaking
 cvar_t	v_iyaw_cycle		= {"v_iyaw_cycle", "2", 0, 2};
@@ -326,13 +330,8 @@ Roll is induced by movement and damage
 void V_CalcViewRoll( struct ref_params_s *pparams )
 {
 	float side;
-	cl_entity_t *viewentity;
 
-	viewentity = gEngfuncs.GetEntityByIndex( pparams->viewentity );
-	if( !viewentity )
-		return;
-
-	side = V_CalcRoll( viewentity->angles, pparams->simvel, pparams->movevars->rollangle, pparams->movevars->rollspeed );
+	side = V_CalcRoll( pparams->viewangles, pparams->simvel, ps2_rollangle->value, ps2_rollspeed->value );
 
 	pparams->viewangles[ROLL] += side;
 
@@ -1615,6 +1614,10 @@ void V_Init( void )
 	cl_bobup = gEngfuncs.pfnRegisterVariable( "cl_bobup","0.5", 0 );
 	cl_waterdist = gEngfuncs.pfnRegisterVariable( "cl_waterdist","4", 0 );
 	cl_chasedist = gEngfuncs.pfnRegisterVariable( "cl_chasedist","112", 0 );
+
+	// PS2 camera tilt: independent from pparams->movevars, which stays at 0
+	ps2_rollangle = gEngfuncs.pfnRegisterVariable( "ps2_rollangle", "2.0", FCVAR_ARCHIVE );
+	ps2_rollspeed = gEngfuncs.pfnRegisterVariable( "ps2_rollspeed", "200.0", FCVAR_ARCHIVE );
 }
 
 //#define TRACE_TEST	1
