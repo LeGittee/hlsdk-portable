@@ -5056,6 +5056,81 @@ Vector CBasePlayer::GetAutoaimVector( float flDelta )
 	BOOL fOldTargeting = m_fOnTarget;
 	Vector angles = AutoaimDeflection( vecSrc, flDist, flDelta );
 
+	// PS2: func_guntarget are brush models whose entity origin stays at 0 0 0.
+	// Do not filter them by FL_MONSTER or by entity origin: scan a world-space
+	// box around the player (absmin/absmax bounds), accept active gun targets,
+	// and trace to their VecBModelOrigin while ignoring the target brush itself
+	// (its center lies inside its own hitbox).
+	if( g_psv_aim->value != 0 && !(CBaseEntity *)m_hTargetedEnemy
+		&& !(CBaseEntity *)m_hAutoAimTarget )
+	{
+		CBaseEntity *pCandidates[512];
+		int iCount = UTIL_EntitiesInBox( pCandidates, 512,
+			vecSrc - Vector( flDist, flDist, flDist ),
+			vecSrc + Vector( flDist, flDist, flDist ), 0 );
+
+		UTIL_MakeVectors( pev->v_angle + m_vecAutoAim );
+		Vector bestGunDir = gpGlobals->v_forward;
+		float bestGunDot = flDelta;
+		CBaseEntity *pBestGun = NULL;
+
+		for( int i = 0; i < iCount; i++ )
+		{
+			CBaseEntity *pEntity = pCandidates[i];
+			if( !pEntity || pEntity == this || !pEntity->pev )
+				continue;
+
+			if( !Ps2IsGunTargetEntity( pEntity ) )
+				continue;
+			if( !Ps2IsActiveGunTarget( pEntity ) )
+				continue;
+			if( !g_pGameRules->ShouldAutoAim( this, pEntity->edict() ) )
+				continue;
+
+			// don't look through water
+			if( ( pev->waterlevel != 3 && pEntity->pev->waterlevel == 3 )
+				|| ( pev->waterlevel == 3 && pEntity->pev->waterlevel == 0 ) )
+				continue;
+
+			Vector center = VecBModelOrigin( pEntity->pev );
+			Vector dir = center - vecSrc;
+			float dist = dir.Length();
+			if( dist <= 0.001f || dist > flDist )
+				continue;
+
+			dir = dir * ( 1.0f / dist );
+
+			// make sure it's in front of the player
+			if( DotProduct( dir, gpGlobals->v_forward ) < 0 )
+				continue;
+
+			float dot = fabsf( DotProduct( dir, gpGlobals->v_right ) )
+				+ fabsf( DotProduct( dir, gpGlobals->v_up ) ) * 0.5f;
+			dot *= 1.0f + 0.2f * ( dist / flDist );
+
+			if( dot > bestGunDot )
+				continue;
+
+			TraceResult tr;
+			UTIL_TraceLine( vecSrc, center, dont_ignore_monsters, pEntity->edict(), &tr );
+			if( tr.flFraction != 1.0f || tr.fStartSolid )
+				continue;
+
+			bestGunDot = dot;
+			bestGunDir = dir;
+			pBestGun = pEntity;
+		}
+
+		if( pBestGun )
+		{
+			m_hAutoAimTarget = pBestGun;
+			m_fOnTarget = 2;
+			angles = UTIL_VecToAngles( bestGunDir );
+			angles.x = -angles.x;
+			angles = angles - pev->v_angle;
+		}
+	}
+
 	// PS2: safety net in case a fallback path selected an excluded entity
 	// or a func_guntarget that is no longer active.
 	CBaseEntity *pAutoAim = (CBaseEntity *)m_hAutoAimTarget;
@@ -5303,9 +5378,20 @@ Vector CBasePlayer::AutoaimDeflection( Vector &vecSrc, float flDist, float flDel
 		if( dot > bestdot )
 			continue;	// too far to turn
 
-		UTIL_TraceLine( vecSrc, center, dont_ignore_monsters, edict(), &tr );
-		if( tr.flFraction != 1.0f && tr.pHit != pEdict )
-			continue;
+		if( bGunTarget )
+		{
+			// Ignore the target brush itself: its VecBModelOrigin center is
+			// inside its own hitbox, so an unobstructed ray must reach fraction 1.
+			UTIL_TraceLine( vecSrc, center, dont_ignore_monsters, pEntity->edict(), &tr );
+			if( tr.flFraction != 1.0f || tr.fStartSolid )
+				continue;
+		}
+		else
+		{
+			UTIL_TraceLine( vecSrc, center, dont_ignore_monsters, edict(), &tr );
+			if( tr.flFraction != 1.0f && tr.pHit != pEdict )
+				continue;
+		}
 
 		// can shoot at this one
 		bestdot = dot;
