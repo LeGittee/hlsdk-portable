@@ -3437,6 +3437,34 @@ void CBasePlayer::Ps2FindUseable( void )
 	m_bPs2UseSent = true;
 }
 
+// PS2: rats, cockroaches and every CLASS_INSECT entity are never auto-aimed
+// or tracked by the +alt1 lock-on.
+static bool Ps2IsExcludedTarget( CBaseEntity *pEntity )
+{
+	if( !pEntity || !pEntity->pev )
+		return true;
+
+	if( pEntity->Classify() == CLASS_INSECT )
+		return true;
+
+	return FClassnameIs( pEntity->pev, "monster_rat" ) ||
+	       FClassnameIs( pEntity->pev, "monster_cockroach" );
+}
+
+// PS2: shooting range targets are func_guntarget brush entities.
+static bool Ps2IsGunTargetEntity( CBaseEntity *pEntity )
+{
+	return pEntity && pEntity->pev &&
+	       FClassnameIs( pEntity->pev, "func_guntarget" );
+}
+
+static bool Ps2IsActiveGunTarget( CBaseEntity *pEntity )
+{
+	return Ps2IsGunTargetEntity( pEntity ) &&
+	       pEntity->pev->takedamage != DAMAGE_NO &&
+	       pEntity->pev->health > 0.0f;
+}
+
 // PS2-style vertical limits for a locked target: feet/ground level to just
 // above the model top.
 static void Ps2TargetPitchZBounds( CBaseEntity *pTarget, float &flBottomZ, float &flTopZ )
@@ -3453,6 +3481,28 @@ static void Ps2TargetPitchZBounds( CBaseEntity *pTarget, float &flBottomZ, float
 		flBottomZ = flTopZ;
 		flTopZ = flTmp;
 	}
+}
+
+static bool Ps2TargetVisible( CBaseEntity *pViewer, CBaseEntity *pTarget )
+{
+	if( !pTarget || !pTarget->pev )
+		return false;
+
+	if( pTarget->pev->flags & FL_NOTARGET )
+		return false;
+
+	if( ( pViewer->pev->waterlevel != 3 && pTarget->pev->waterlevel == 3 )
+		|| ( pViewer->pev->waterlevel == 3 && pTarget->pev->waterlevel == 0 ) )
+		return false;
+
+	if( !Ps2IsGunTargetEntity( pTarget ) )
+		return pViewer->FVisible( pTarget );
+
+	// func_guntarget is a brush model whose entity origin is 0 0 0: trace to
+	// the bounding box center and accept the target brush itself as the hit.
+	TraceResult tr;
+	UTIL_TraceLine( pViewer->EyePosition(), pTarget->Center(), dont_ignore_monsters, ignore_glass, ENT( pViewer->pev ), &tr );
+	return tr.flFraction == 1.0f || tr.pHit == ENT( pTarget->pev );
 }
 
 void CBasePlayer::Ps2AcquireTarget( void )
@@ -3476,17 +3526,31 @@ void CBasePlayer::Ps2AcquireTarget( void )
 	{
 		if( pEntity == this )
 			continue;
-		if( !pEntity->IsAlive() )
-			continue;
-		if( pEntity->pev->takedamage == DAMAGE_NO )
-			continue;
-		if( !( pEntity->pev->flags & FL_MONSTER ) )
-			continue;
-		if( pEntity->IsPlayer() )
-			continue;
-		if( IRelationship( pEntity ) == R_AL )
-			continue;
-		if( !FVisible( pEntity ) )
+
+		bool bGunTarget = Ps2IsGunTargetEntity( pEntity );
+
+		if( bGunTarget )
+		{
+			if( !Ps2IsActiveGunTarget( pEntity ) )
+				continue;
+		}
+		else
+		{
+			if( !pEntity->IsAlive() )
+				continue;
+			if( pEntity->pev->takedamage == DAMAGE_NO )
+				continue;
+			if( !( pEntity->pev->flags & FL_MONSTER ) )
+				continue;
+			if( pEntity->IsPlayer() )
+				continue;
+			if( Ps2IsExcludedTarget( pEntity ) )
+				continue;
+			if( IRelationship( pEntity ) == R_AL )
+				continue;
+		}
+
+		if( !Ps2TargetVisible( this, pEntity ) )
 			continue;
 
 		Vector dir = pEntity->Center() - vecSrc;
@@ -3550,8 +3614,10 @@ void CBasePlayer::Ps2TrackTarget( void )
 	if( pTarget == NULL )
 		return;
 
-	if( pev->deadflag != DEAD_NO || !pTarget->IsAlive()
+	if( Ps2IsExcludedTarget( pTarget )
+		|| pev->deadflag != DEAD_NO || !pTarget->IsAlive()
 		|| pTarget->pev->takedamage == DAMAGE_NO
+		|| ( Ps2IsGunTargetEntity( pTarget ) && pTarget->pev->health <= 0.0f )
 		|| ( pTarget->pev->effects & EF_NODRAW ) )
 	{
 		Ps2ReleaseTarget();
@@ -3580,7 +3646,7 @@ void CBasePlayer::Ps2TrackTarget( void )
 		m_bPs2TargetSent = true;
 	}
 
-	if( !FVisible( pTarget ) )
+	if( !Ps2TargetVisible( this, pTarget ) )
 	{
 		if( m_flTargetLostTime == 0.0f )
 			m_flTargetLostTime = gpGlobals->time;
@@ -4989,6 +5055,15 @@ Vector CBasePlayer::GetAutoaimVector( float flDelta )
 	BOOL fOldTargeting = m_fOnTarget;
 	Vector angles = AutoaimDeflection( vecSrc, flDist, flDelta );
 
+	// PS2: safety net in case a fallback path selected an excluded entity.
+	if( m_hAutoAimTarget != NULL && Ps2IsExcludedTarget( (CBaseEntity *)m_hAutoAimTarget ) )
+	{
+		m_hAutoAimTarget = NULL;
+		angles = Vector( 0, 0, 0 );
+		if( !(CBaseEntity *)m_hTargetedEnemy )
+			m_fOnTarget = TRUE;
+	}
+
 	// update ontarget if changed
 	if( fOldTargeting != m_fOnTarget )
 	{
@@ -5063,6 +5138,9 @@ Vector CBasePlayer::AutoaimDeflection( Vector &vecSrc, float flDist, float flDel
 		return g_vecZero;
 	}
 
+	if( (CBaseEntity *)m_hTargetedEnemy && Ps2IsExcludedTarget( (CBaseEntity *)m_hTargetedEnemy ) )
+		Ps2ReleaseTarget();
+
 	if( (CBaseEntity *)m_hTargetedEnemy && !((CBaseEntity *)m_hTargetedEnemy)->pev->deadflag
 		&& ((CBaseEntity *)m_hTargetedEnemy)->pev->takedamage != DAMAGE_NO
 		&& !(((CBaseEntity *)m_hTargetedEnemy)->pev->effects & EF_NODRAW) )
@@ -5101,7 +5179,10 @@ Vector CBasePlayer::AutoaimDeflection( Vector &vecSrc, float flDist, float flDel
 
 	UTIL_TraceLine( vecSrc, vecSrc + bestdir * flDist, dont_ignore_monsters, edict(), &tr );
 
-	if( tr.pHit && tr.pHit->v.takedamage != DAMAGE_NO && !( tr.pHit->v.effects & EF_NODRAW ) && !( tr.pHit->v.spawnflags & 0x80000 ) )
+	CBaseEntity *pHit = tr.pHit ? Instance( tr.pHit ) : NULL;
+
+	if( tr.pHit && pHit && tr.pHit->v.takedamage != DAMAGE_NO && !( tr.pHit->v.effects & EF_NODRAW )
+		&& !( tr.pHit->v.spawnflags & 0x80000 ) && !Ps2IsExcludedTarget( pHit ) )
 	{
 		// don't look through water
 		if( !( ( pev->waterlevel != 3 && tr.pHit->v.waterlevel == 3 )
@@ -5109,7 +5190,7 @@ Vector CBasePlayer::AutoaimDeflection( Vector &vecSrc, float flDist, float flDel
 		{
 			if( tr.pHit->v.takedamage == DAMAGE_AIM )
 			{
-				m_hAutoAimTarget = Instance( tr.pHit );
+				m_hAutoAimTarget = pHit;
 				if( ((CBaseEntity *)m_hAutoAimTarget)->MyMonsterPointer() )
 				{
 					m_fOnTarget = 2;
@@ -5147,6 +5228,9 @@ Vector CBasePlayer::AutoaimDeflection( Vector &vecSrc, float flDist, float flDel
 
 		pEntity = Instance( pEdict );
 		if( pEntity == NULL )
+			continue;
+
+		if( Ps2IsExcludedTarget( pEntity ) )
 			continue;
 
 		if( !pEntity->IsAlive() )
