@@ -916,6 +916,12 @@ void GameDLLInit( void )
 	if( CVAR_GET_POINTER( "sv_ps2_doublejump" ) == NULL )
 		CVAR_REGISTER( &sv_ps2_doublejump );
 
+	// PS2 camera tilt defaults (PS2 engine: cl_rollangle 2.0, cl_rollspeed 200).
+	// Xash3D's server cvars default to sv_rollangle 0, so set the PS2 values
+	// here; V_CalcViewRoll() receives them through movevars in solo and coop.
+	CVAR_SET_FLOAT( "sv_rollangle", 2.0f );
+	CVAR_SET_FLOAT( "sv_rollspeed", 200.0f );
+
 	SERVER_COMMAND( "exec skill.cfg\n" );
 }
 
