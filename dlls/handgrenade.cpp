@@ -129,6 +129,9 @@ void CHandGrenade::PrimaryAttack()
 		m_flReleaseThrow = 0.0f;
 
 		SendWeaponAnim( HANDGRENADE_PINPULL );
+#if !CLIENT_DLL
+		UTIL_Rumble( m_pPlayer, 1, 80, 15 );
+#endif
 		m_flTimeWeaponIdle = UTIL_WeaponTimeBase() + 0.5f;
 	}
 }
@@ -167,6 +170,9 @@ void CHandGrenade::WeaponIdle( void )
 		if( time < 0.0f )
 			time = 0.0f;
 
+#if !CLIENT_DLL
+		UTIL_Rumble( m_pPlayer, 1, 255, 125 );
+#endif
 		CGrenade::ShootTimed( m_pPlayer->pev, vecSrc, vecThrow, time );
 
 		if( flVel < 500.0f )

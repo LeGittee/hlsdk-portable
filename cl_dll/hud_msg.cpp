@@ -89,6 +89,20 @@ int CHud::MsgFunc_Ps2Use( const char *pszName, int iSize, void *pbuf )
 	return 1;
 }
 
+int CHud::MsgFunc_SetActuator( const char *pszName, int iSize, void *pbuf )
+{
+	if( iSize < 4 || !gMobileEngfuncs || !gMobileEngfuncs->pfnVibrate2 )
+		return 1;
+
+	BEGIN_READ( pbuf, iSize );
+	int small = READ_BYTE();
+	int big = READ_BYTE();
+	int duration_ms = READ_SHORT();
+
+	gMobileEngfuncs->pfnVibrate2( (float)duration_ms, big << 8, small << 8, 0 );
+	return 1;
+}
+
 int CHud::MsgFunc_ResetHUD( const char *pszName, int iSize, void *pbuf )
 {
 	ASSERT( iSize == 0 );

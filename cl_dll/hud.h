@@ -672,6 +672,7 @@ public:
 	int  _cdecl MsgFunc_Concuss( const char *pszName, int iSize, void *pbuf );
 	int _cdecl MsgFunc_Ps2Target( const char *pszName, int iSize, void *pbuf );
 	int _cdecl MsgFunc_Ps2Use( const char *pszName, int iSize, void *pbuf );
+	int _cdecl MsgFunc_SetActuator( const char *pszName, int iSize, void *pbuf );
 
 	// Screen information
 	SCREENINFO	m_scrinfo;

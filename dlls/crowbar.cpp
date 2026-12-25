@@ -166,6 +166,23 @@ void CCrowbar::PrimaryAttack()
 
 void CCrowbar::Smack()
 {
+#if !CLIENT_DLL
+	// PS2: vibration according to what was hit
+	CBaseEntity *pEntity = CBaseEntity::Instance( m_trHit.pHit );
+
+	if( pEntity )
+	{
+		if( pEntity->Classify() != CLASS_NONE && pEntity->Classify() != CLASS_MACHINE )
+			UTIL_Rumble( m_pPlayer, 1, 120, 50 );
+		else
+			UTIL_Rumble( m_pPlayer, 1, 170, 25 );
+	}
+	else if( m_trHit.flFraction != 1.0f )
+	{
+		UTIL_Rumble( m_pPlayer, 1, 120, 50 );
+	}
+#endif
+
 	DecalGunshot( &m_trHit, BULLET_PLAYER_CROWBAR );
 }
 

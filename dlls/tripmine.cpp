@@ -490,6 +490,10 @@ void CTripmine::PrimaryAttack( void )
 				RetireWeapon();
 				return;
 			}
+
+#if !CLIENT_DLL
+			UTIL_Rumble( m_pPlayer, 1, 195, 28 );
+#endif
 		}
 		/*else
 		{

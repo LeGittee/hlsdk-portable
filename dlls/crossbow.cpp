@@ -401,6 +401,10 @@ void CCrossbow::FireBolt()
 		return;
 	}
 
+#if !CLIENT_DLL
+	UTIL_Rumble( m_pPlayer, 1, RANDOM_LONG( 50, 200 ), 50 );
+#endif
+
 	m_pPlayer->m_iWeaponVolume = QUIET_GUN_VOLUME;
 
 	m_iClip--;

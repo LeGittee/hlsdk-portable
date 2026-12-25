@@ -162,6 +162,10 @@ void CGauss::PrimaryAttack()
 
 	m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType] -= 2;
 
+#if !CLIENT_DLL
+	UTIL_Rumble( m_pPlayer, 1, RANDOM_LONG( 50, 200 ), 50 );
+#endif
+
 	StartFire();
 	m_fInAttack = 0;
 	m_flTimeWeaponIdle = UTIL_WeaponTimeBase() + 1.0f;
@@ -232,6 +236,10 @@ void CGauss::SecondaryAttack()
 		// during the charging process, eat one bit of ammo every once in a while
 		if( UTIL_WeaponTimeBase() >= m_pPlayer->m_flNextAmmoBurn && m_pPlayer->m_flNextAmmoBurn != 1000 )
 		{
+#if !CLIENT_DLL
+			UTIL_Rumble( m_pPlayer, 1, (int)( ( gpGlobals->time - m_pPlayer->m_flStartCharge ) / GetFullChargeTime() * 225 ), 50 );
+#endif
+
 #if CLIENT_DLL
 			if( bIsMultiplayer() )
 #else
@@ -251,6 +259,9 @@ void CGauss::SecondaryAttack()
 		if( m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType] <= 0 )
 		{
 			// out of ammo! force the gun to fire
+#if !CLIENT_DLL
+			UTIL_Rumble( m_pPlayer, 1, 255, 125 );
+#endif
 			StartFire();
 			m_fInAttack = 0;
 			m_flTimeWeaponIdle = UTIL_WeaponTimeBase() + 1.0f;
@@ -261,6 +272,9 @@ void CGauss::SecondaryAttack()
 		if( UTIL_WeaponTimeBase() >= m_pPlayer->m_flAmmoStartCharge )
 		{
 			// don't eat any more ammo after gun is fully charged.
+#if !CLIENT_DLL
+			UTIL_Rumble( m_pPlayer, 1, 250, 20 );
+#endif
 			m_pPlayer->m_flNextAmmoBurn = 1000;
 		}
 
@@ -302,6 +316,10 @@ void CGauss::SecondaryAttack()
 			UTIL_ScreenFade( m_pPlayer, Vector( 255, 128, 0 ), 2, 0.5f, 128, FFADE_IN );
 #endif
 			SendWeaponAnim( GAUSS_IDLE );
+
+#if !CLIENT_DLL
+			UTIL_Rumble( m_pPlayer, 1, 255, 90 );
+#endif
 
 			// Player may have been killed and this weapon dropped, don't execute any more code after this!
 			return;
@@ -577,6 +595,9 @@ void CGauss::WeaponIdle( void )
 
 	if( m_fInAttack != 0 )
 	{
+#if !CLIENT_DLL
+		UTIL_Rumble( m_pPlayer, 1, 255, 125 );
+#endif
 		StartFire();
 		m_fInAttack = 0;
 		m_flTimeWeaponIdle = UTIL_WeaponTimeBase() + 2.0f;

@@ -34,7 +34,7 @@ For more information, please refer to <http://unlicense.org/>
 extern "C" {
 #endif
 
-#define MOBILITY_API_VERSION 2
+#define MOBILITY_API_VERSION 3
 #define MOBILITY_CLIENT_EXPORT "HUD_MobilityInterface"
 
 #define VIBRATE_NORMAL (1U << 0) // just vibrate for given "life"
@@ -49,6 +49,11 @@ extern "C" {
 #define TOUCH_FL_DRAW_ADDITIVE	(1U << 7)
 #define TOUCH_FL_STROKE			(1U << 8)
 #define TOUCH_FL_PRECISION		(1U << 9)
+
+// flags for COM_ParseFileSafe
+#define PFILE_IGNOREBRACKET (1<<0)
+#define PFILE_HANDLECOLON   (1<<1)
+#define PFILE_IGNOREHASHCMT (1<<2)
 
 typedef struct mobile_engfuncs_s
 {
@@ -91,6 +96,13 @@ typedef struct mobile_engfuncs_s
 	void *(*pfnGetNativeObject)( const char *obj );
 
 	void (*pfnSetCustomClientID)( const char *id );
+
+	// COM_ParseFile but with buffer size limit, len reports written size or -1 on overflow
+	char* (*pfnParseFile)( char *data, char *buf, const int size, unsigned int flags, int *len );
+
+	// vibration control with separate motors
+	// time -- duration in ms, low_freq -- large motor (0..0xFFFF), high_freq -- small motor (0..0xFFFF)
+	void (*pfnVibrate2)( float time, int low_freq, int high_freq, unsigned int flags );
 	// To be continued...
 } mobile_engfuncs_t;
 

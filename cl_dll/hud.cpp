@@ -144,6 +144,11 @@ int __MsgFunc_Ps2Use( const char *pszName, int iSize, void *pbuf )
 	return gHUD.MsgFunc_Ps2Use( pszName, iSize, pbuf );
 }
 
+int __MsgFunc_SetActuator( const char *pszName, int iSize, void *pbuf )
+{
+	return gHUD.MsgFunc_SetActuator( pszName, iSize, pbuf );
+}
+
 int __MsgFunc_GameMode( const char *pszName, int iSize, void *pbuf )
 {
 	return gHUD.MsgFunc_GameMode( pszName, iSize, pbuf );
@@ -315,6 +320,7 @@ void CHud::Init( void )
 	HOOK_MESSAGE( Concuss );
 	HOOK_MESSAGE( Ps2Target );
 	HOOK_MESSAGE( Ps2Use );
+	HOOK_MESSAGE( SetActuator );
 
 	// TFFree CommandMenu
 	HOOK_COMMAND( "+commandmenu", OpenCommandMenu );

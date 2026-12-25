@@ -131,6 +131,11 @@ void CHgun::PrimaryAttack()
 	{
 		return;
 	}
+
+#if !CLIENT_DLL
+	UTIL_Rumble( m_pPlayer, 1, RANDOM_LONG( 50, 200 ), 50 );
+#endif
+
 #if !CLIENT_DLL
 	UTIL_MakeVectors( m_pPlayer->pev->v_angle );
 
@@ -178,6 +183,10 @@ void CHgun::SecondaryAttack( void )
 	{
 		return;
 	}
+
+#if !CLIENT_DLL
+	UTIL_Rumble( m_pPlayer, 1, RANDOM_LONG( 50, 180 ), 25 );
+#endif
 
 	//Wouldn't be a bad idea to completely predict these, since they fly so fast...
 #if !CLIENT_DLL

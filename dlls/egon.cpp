@@ -214,6 +214,10 @@ void CEgon::Attack( void )
 			Fire( vecSrc, vecAiming );
 			m_pPlayer->m_iWeaponVolume = EGON_PRIMARY_VOLUME;
 
+#if !CLIENT_DLL
+			UTIL_Rumble( m_pPlayer, 1, RANDOM_LONG( 40, 175 ), RANDOM_LONG( 5, 15 ) );
+#endif
+
 			if( pev->fuser1 <= UTIL_WeaponTimeBase() )
 			{
 				PLAYBACK_EVENT_FULL( flags, m_pPlayer->edict(), m_usEgonFire, 0.0f, g_vecZero, g_vecZero, 0.0f, 0.0f, 0, m_fireMode, 0, 0 );

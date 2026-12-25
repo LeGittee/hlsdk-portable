@@ -182,6 +182,22 @@ void CEnvExplosion::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE
 		}
 	}
 
+	// PS2: vibra o controle dos jogadores perto da explosão
+	CBaseEntity *pPlayer1 = CBaseEntity::Instance( INDEXENT( 1 ) );
+	CBaseEntity *pPlayer2 = CBaseEntity::Instance( INDEXENT( 2 ) );
+
+	if( pPlayer1 && pPlayer1->IsPlayer() )
+	{
+		if( ( pev->origin - pPlayer1->pev->origin ).Length() < 800 )
+			UTIL_Rumble( (CBasePlayer *)pPlayer1, 1, Q_min( 255, (int)( m_iMagnitude * 1.7f ) ), 250 );
+	}
+
+	if( pPlayer2 && pPlayer2->IsPlayer() )
+	{
+		if( ( pev->origin - pPlayer2->pev->origin ).Length() < 800 )
+			UTIL_Rumble( (CBasePlayer *)pPlayer2, 1, Q_min( 255, (int)( m_iMagnitude * 1.7f ) ), 250 );
+	}
+
 	// draw fireball
 	if( !( pev->spawnflags & SF_ENVEXPLOSION_NOFIREBALL ) )
 	{

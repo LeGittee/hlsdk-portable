@@ -807,7 +807,20 @@ void UTIL_HudMessageAll( const hudtextparms_t &textparms, const char *pMessage )
 	}
 }
 				 
-extern int gmsgTextMsg, gmsgSayText;
+extern int gmsgTextMsg, gmsgSayText, gmsgRumble;
+
+void UTIL_Rumble( CBasePlayer *pPlayer, unsigned char small, unsigned char big, unsigned short duration_ms )
+{
+	if( !pPlayer || !gmsgRumble )
+		return;
+
+	MESSAGE_BEGIN( MSG_ONE, gmsgRumble, NULL, pPlayer->edict() );
+		WRITE_BYTE( small );
+		WRITE_BYTE( big );
+		WRITE_SHORT( duration_ms );
+	MESSAGE_END();
+}
+
 void UTIL_ClientPrintAll( int msg_dest, const char *msg_name, const char *param1, const char *param2, const char *param3, const char *param4 )
 {
 	MESSAGE_BEGIN( MSG_ALL, gmsgTextMsg );

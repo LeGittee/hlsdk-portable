@@ -131,6 +131,10 @@ void CShotgun::PrimaryAttack()
 		return;
 	}
 
+#if !CLIENT_DLL
+	UTIL_Rumble( m_pPlayer, 1, 180, 95 );
+#endif
+
 	m_pPlayer->m_iWeaponVolume = LOUD_GUN_VOLUME;
 	m_pPlayer->m_iWeaponFlash = NORMAL_GUN_FLASH;
 
@@ -200,6 +204,10 @@ void CShotgun::SecondaryAttack( void )
 		PlayEmptySound();
 		return;
 	}
+
+#if !CLIENT_DLL
+	UTIL_Rumble( m_pPlayer, 1, 255, 125 );
+#endif
 
 	m_pPlayer->m_iWeaponVolume = LOUD_GUN_VOLUME;
 	m_pPlayer->m_iWeaponFlash = NORMAL_GUN_FLASH;

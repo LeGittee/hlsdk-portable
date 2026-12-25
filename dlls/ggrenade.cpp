@@ -72,6 +72,22 @@ void CGrenade::Explode( TraceResult *pTrace, int bitsDamageType )
 	exploScale = Q_max(exploScale, 1);
 	exploScale = Q_min(exploScale, 255);
 
+	// PS2: rumble no controle dos jogadores perto da explosão
+	CBaseEntity *pPlayer1 = CBaseEntity::Instance( INDEXENT( 1 ) );
+	CBaseEntity *pPlayer2 = CBaseEntity::Instance( INDEXENT( 2 ) );
+
+	if( pPlayer1 && pPlayer1->IsPlayer() )
+	{
+		if( ( pev->origin - pPlayer1->pev->origin ).Length() < 400 )
+			UTIL_Rumble( (CBasePlayer *)pPlayer1, 1, Q_min( 255, (int)( pev->dmg * 1.7f ) ), 250 );
+	}
+
+	if( pPlayer2 && pPlayer2->IsPlayer() )
+	{
+		if( ( pev->origin - pPlayer2->pev->origin ).Length() < 400 )
+			UTIL_Rumble( (CBasePlayer *)pPlayer2, 1, Q_min( 255, (int)( pev->dmg * 1.7f ) ), 250 );
+	}
+
 	MESSAGE_BEGIN( MSG_PAS, SVC_TEMPENTITY, pev->origin );
 		WRITE_BYTE( TE_EXPLOSION );		// This makes a dynamic light and the explosion sprites/sound
 		WRITE_COORD( pev->origin.x );	// Send to PAS because of the sound

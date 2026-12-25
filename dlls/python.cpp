@@ -176,6 +176,10 @@ void CPython::PrimaryAttack()
 		return;
 	}
 
+#if !CLIENT_DLL
+	UTIL_Rumble( m_pPlayer, 1, 230, 95 );
+#endif
+
 	m_pPlayer->m_iWeaponVolume = LOUD_GUN_VOLUME;
 	m_pPlayer->m_iWeaponFlash = BRIGHT_GUN_FLASH;
 

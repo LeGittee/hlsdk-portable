@@ -341,6 +341,10 @@ inline void			UTIL_CenterPrintAll( const char *msg_name, const char *param1 = NU
 
 class CBasePlayerItem;
 class CBasePlayer;
+
+// PS2-style DualShock 4 actuator rumble
+extern void UTIL_Rumble( CBasePlayer *pPlayer, unsigned char small, unsigned char big, unsigned short duration_ms );
+
 extern BOOL UTIL_GetNextBestWeapon( CBasePlayer *pPlayer, CBasePlayerItem *pCurrentWeapon );
 
 // prints messages through the HUD

@@ -662,6 +662,13 @@ void CFuncTank::Fire( const Vector &barrelEnd, const Vector &forward, entvars_t 
 			pSprite->pev->nextthink += 0.1f;
 		}
 		SUB_UseTargets( this, USE_TOGGLE, 0 );
+
+		if( pevAttacker )
+		{
+			CBaseEntity *pAttacker = CBaseEntity::Instance( pevAttacker );
+			if( pAttacker && pAttacker->IsPlayer() )
+				UTIL_Rumble( (CBasePlayer *)pAttacker, 1, 240, 28 );
+		}
 	}
 	m_fireLast = gpGlobals->time;
 }

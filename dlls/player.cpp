@@ -337,6 +337,7 @@ int gmsgShowGameTitle = 0;
 int gmsgCurWeapon = 0;
 int gmsgPs2Target = 0;
 int gmsgPs2Use = 0;
+int gmsgRumble = 0;
 int gmsgHealth = 0;
 int gmsgDamage = 0;
 int gmsgBattery = 0;
@@ -379,6 +380,7 @@ void LinkUserMessages( void )
 	gmsgCurWeapon = REG_USER_MSG( "CurWeapon", 3 );
 	gmsgPs2Target = REG_USER_MSG( "Ps2Target", 9 );
 	gmsgPs2Use = REG_USER_MSG( "Ps2Use", 12 );
+	gmsgRumble = REG_USER_MSG( "SetActuator", 4 );
 	gmsgGeigerRange = REG_USER_MSG( "Geiger", 1 );
 	gmsgFlashlight = REG_USER_MSG( "Flashlight", 2 );
 	gmsgFlashBattery = REG_USER_MSG( "FlashBat", 1 );
@@ -829,6 +831,17 @@ int CBasePlayer::TakeDamage( entvars_t *pevInflictor, entvars_t *pevAttacker, fl
 		}
 		else
 			SetSuitUpdate( "!HEV_HLTH1", FALSE, SUIT_NEXT_IN_10MIN );	// health dropping
+	}
+
+	// PS2-style damage rumble
+	if( fTookDamage )
+	{
+		int rumble = (int)flDamage * 3;
+		if( rumble < 60 )
+			rumble = 60;
+		if( rumble > 255 )
+			rumble = 255;
+		UTIL_Rumble( this, 1, (unsigned char)rumble, 50 );
 	}
 
 	return fTookDamage;
