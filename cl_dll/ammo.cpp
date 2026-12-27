@@ -22,6 +22,8 @@
 #include "cl_util.h"
 #include "parsemsg.h"
 #include "pm_shared.h"
+#include "cdll_int.h"
+#include "triangleapi.h"
 
 #include <string.h>
 #include <stdio.h>
@@ -1132,26 +1134,56 @@ int CHudAmmo::Draw( float flTime )
 		return 0;
 
 	// PS2 autoaim rhombus: draw additively for transparency (like PS2 and lock-on brackets)
-	// Draw at target position (from server Ps2Target message) when available, otherwise screen center.
+	// The server sends target position in world coordinates; convert to screen coords.
 	// Center the sprite on the target point with -w/2, -h/2 offset.
 	if( g_bPs2RhombusActive && g_hPs2Rhombus )
 	{
-		// Use target position from server if available
+		// Get target position from server (in world coordinates)
 		float targetX = s_flPs2TargetX;
 		float targetY = s_flPs2TargetY;
 		
 		// Fall back to screen center if no target position
 		if( targetX == 0.0f && targetY == 0.0f )
 		{
-			targetX = (float)ScreenWidth;
-			targetY = (float)ScreenHeight;
+			targetX = (float)ScreenWidth * 0.5f;
+			targetY = (float)ScreenHeight * 0.5f;
 		}
+		
+		// Convert world coordinates to screen coordinates
+		// Project target position to screen space
+		// Use view origin from GetLocalPlayer()
+		cl_entity_t *pLocal = gEngfuncs.GetLocalPlayer();
+		if( !pLocal )
+		{
+			// Fallback to center if can't get player
+			int w = g_rcPs2Rhombus.right - g_rcPs2Rhombus.left;
+			int h = g_rcPs2Rhombus.bottom - g_rcPs2Rhombus.top;
+			int cx = ScreenWidth / 2 - w / 2;
+			int cy = ScreenHeight / 2 - h / 2;
+			SPR_Set( g_hPs2Rhombus, g_iPs2RhombusColor[0], g_iPs2RhombusColor[1], g_iPs2RhombusColor[2] );
+			SPR_DrawAdditive( 0, cx, cy, &g_rcPs2Rhombus );
+			return 0;
+		}
+		
+		// Get eye position
+		vec3_t eye = pLocal->origin;
+		
+		// Create target point at same Z as eye for 2D projection
+		vec3_t target = { targetX, targetY, eye.z };
+		
+		// Project to screen
+		vec3_t screen;
+		gEngfuncs.pTriAPI->WorldToScreen( target, screen );
+		
+		// Convert to logical screen coordinates using XPROJECT/YPROJECT
+		int sx = XPROJECT( screen[0] );
+		int sy = YPROJECT( screen[1] );
 		
 		// Get sprite dimensions and center on target point
 		int w = g_rcPs2Rhombus.right - g_rcPs2Rhombus.left;
 		int h = g_rcPs2Rhombus.bottom - g_rcPs2Rhombus.top;
-		int cx = (int)(targetX - w * 0.5f);
-		int cy = (int)(targetY - h * 0.5f);
+		int cx = sx - w / 2;
+		int cy = sy - h / 2;
 		
 		SPR_Set( g_hPs2Rhombus, g_iPs2RhombusColor[0], g_iPs2RhombusColor[1], g_iPs2RhombusColor[2] );
 		SPR_DrawAdditive( 0, cx, cy, &g_rcPs2Rhombus );
