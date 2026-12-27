@@ -1145,56 +1145,57 @@ int CHudAmmo::Draw( float flTime )
 	// PS2 autoaim rhombus: draw additively for transparency (like PS2 and lock-on brackets).
 	// Position: on the server lock-on target when locked; otherwise along the aim
 	// direction (viewangles + crosshairangle, same math as the engine crosshair,
-	// CL_DrawCrosshair). Disappears immediately when no target is in the cone.
+	// CL_DrawCrosshair). At screen centre when neither applies or the projection
+	// is behind the camera. WorldToScreen returns 1 only when the point is behind
+	// the camera (garbage screen coords); 0 means a valid projection.
 	if( g_bPs2RhombusActive && g_hPs2Rhombus )
 	{
-		vec3_t target;
-		vec3_t screen;
-		bool bHasTarget = false;
+		int sx = ScreenWidth / 2;
+		int sy = ScreenHeight / 2;
 
 		if( s_bPs2TargetLock )
 		{
 			// Lock-on: target position from the server, Z at the middle of the
 			// server-sent vertical bounds.
+			vec3_t target, screen;
 			target[0] = s_flPs2TargetX;
 			target[1] = s_flPs2TargetY;
 			target[2] = ( s_flPs2TargetBottomZ + s_flPs2TargetTopZ ) * 0.5f;
-			bHasTarget = true;
+			if( !gEngfuncs.pTriAPI->WorldToScreen( target, screen ) )
+			{
+				// Convert to logical screen coordinates using XPROJECT/YPROJECT
+				sx = XPROJECT( screen[0] );
+				sy = YPROJECT( screen[1] );
+			}
 		}
 		else if( g_vecPs2CrosshairAngle[0] != 0.0f ||
 				 g_vecPs2CrosshairAngle[1] != 0.0f ||
 				 g_vecPs2CrosshairAngle[2] != 0.0f )
 		{
-			// Passive autoaim: point one unit along viewangles + crosshairangle
-			// (same math as CL_DrawCrosshair).
-			vec3_t angles, forward;
+			// Passive autoaim: point along viewangles + crosshairangle (same math
+			// as CL_DrawCrosshair). Use 256 units so the point stays in front of
+			// the near plane (znear = 4.0); one unit would make WorldToScreen
+			// fail and skip the draw entirely.
+			vec3_t angles, forward, point, screen;
 			VectorAdd( g_vecPs2ViewAngles, g_vecPs2CrosshairAngle, angles );
 			AngleVectors( angles, forward, NULL, NULL );
-			VectorAdd( g_vecPs2ViewOrg, forward, target );
-			bHasTarget = true;
+			VectorMA( g_vecPs2ViewOrg, 256.0f, forward, point );
+			if( !gEngfuncs.pTriAPI->WorldToScreen( point, screen ) )
+			{
+				// Convert to logical screen coordinates using XPROJECT/YPROJECT
+				sx = XPROJECT( screen[0] );
+				sy = YPROJECT( screen[1] );
+			}
 		}
 
-		if( !bHasTarget )
-		{
-			// No target in the cone: stop drawing and reset the target so the
-			// rhombus never sticks to an old target.
-			g_bPs2RhombusActive = false;
-		}
-		else if( gEngfuncs.pTriAPI->WorldToScreen( target, screen ) )
-		{
-			// Convert to logical screen coordinates using XPROJECT/YPROJECT
-			int sx = XPROJECT( screen[0] );
-			int sy = YPROJECT( screen[1] );
+		// Get sprite dimensions and center on the target point
+		int w = g_rcPs2Rhombus.right - g_rcPs2Rhombus.left;
+		int h = g_rcPs2Rhombus.bottom - g_rcPs2Rhombus.top;
+		int cx = sx - w / 2;
+		int cy = sy - h / 2;
 
-			// Get sprite dimensions and center on target point
-			int w = g_rcPs2Rhombus.right - g_rcPs2Rhombus.left;
-			int h = g_rcPs2Rhombus.bottom - g_rcPs2Rhombus.top;
-			int cx = sx - w / 2;
-			int cy = sy - h / 2;
-
-			SPR_Set( g_hPs2Rhombus, g_iPs2RhombusColor[0], g_iPs2RhombusColor[1], g_iPs2RhombusColor[2] );
-			SPR_DrawAdditive( 0, cx, cy, &g_rcPs2Rhombus );
-		}
+		SPR_Set( g_hPs2Rhombus, g_iPs2RhombusColor[0], g_iPs2RhombusColor[1], g_iPs2RhombusColor[2] );
+		SPR_DrawAdditive( 0, cx, cy, &g_rcPs2Rhombus );
 	}
 
 	// PS2: fixed centre crosshair (the engine draws the autoaim reticle from
