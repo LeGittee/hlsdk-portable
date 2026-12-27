@@ -88,6 +88,8 @@ static HSPRITE PS2_LoadAutoaim( void )
 // sprite table has no autoaim entry (or no crosshair entry at all, such as
 // weapon_crowbar) still get the 34x34 lock.spr reticle. State: 2 = enemy,
 // 3 = ally, anything else = HUD colour.
+// Note: Uses additive blending (SPR_DrawAdditive) to match PS2 behavior
+// and allow the rhombus to be transparent over enemies.
 static void PS2_ApplyAutoaimCrosshair( WEAPON *pWeapon, int iState )
 {
 	wrect_t nullrc = {0,};
@@ -132,7 +134,13 @@ static void PS2_ApplyAutoaimCrosshair( WEAPON *pWeapon, int iState )
 		UnpackRGB( r, g, b, g_iHudColor );
 	}
 
-	SetCrosshair( hAutoaim, rcAutoaim, r, g, b );
+	// Draw PS2 autoaim rhombus with additive blending (transparent)
+	// Position at screen center
+	int cx = ScreenWidth / 2;
+	int cy = ScreenHeight / 2;
+
+	SPR_Set( hAutoaim, r, g, b );
+	SPR_DrawAdditive( 0, cx, cy, &rcAutoaim );
 }
 
 static HSPRITE PS2_LoadCrosshairs( void )
