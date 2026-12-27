@@ -1163,11 +1163,11 @@ int CHudAmmo::Draw( float flTime )
 			target[2] = ( s_flPs2TargetBottomZ + s_flPs2TargetTopZ ) * 0.5f;
 			if( !gEngfuncs.pTriAPI->WorldToScreen( target, screen ) )
 			{
-				// Convert to logical screen coordinates. Y mirrors XPROJECT
-				// (matches CL_DrawCrosshair: center_y + (H/2) * ndc_y, so the
-				// vertical axis is not inverted).
+				// Convert to logical screen coordinates. R_WorldToScreen
+				// returns standard OpenGL NDC (+1 = top of screen), so
+				// YPROJECT maps it to screen coordinates (0 = top).
 				sx = XPROJECT( screen[0] );
-				sy = ( 1.0f + screen[1] ) * ScreenHeight * 0.5f;
+				sy = YPROJECT( screen[1] );
 			}
 		}
 		else if( g_vecPs2CrosshairAngle[0] != 0.0f ||
@@ -1189,11 +1189,11 @@ int CHudAmmo::Draw( float flTime )
 			VectorMA( g_vecPs2ViewOrg, 256.0f, forward, point );
 			if( !gEngfuncs.pTriAPI->WorldToScreen( point, screen ) )
 			{
-				// Convert to logical screen coordinates. Y mirrors XPROJECT
-				// (matches CL_DrawCrosshair: center_y + (H/2) * ndc_y, so the
-				// vertical axis is not inverted).
+				// Convert to logical screen coordinates. R_WorldToScreen
+				// returns standard OpenGL NDC (+1 = top of screen), so
+				// YPROJECT maps it to screen coordinates (0 = top).
 				sx = XPROJECT( screen[0] );
-				sy = ( 1.0f + screen[1] ) * ScreenHeight * 0.5f;
+				sy = YPROJECT( screen[1] );
 			}
 		}
 
