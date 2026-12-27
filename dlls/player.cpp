@@ -3641,9 +3641,20 @@ void CBasePlayer::Ps2AcquireTarget( void )
 	m_hAutoAimTarget = pBest;
 	m_fOnTarget = iOnTarget;
 
-	// The lock-on visual is now the constant-size 2D HUD rhombus drawn on the
-	// client (PS2_ApplyAutoaimCrosshair); the distance-scaling 3D bracket.spr
-	// corner markers (CTargetSpot) are no longer spawned.
+	// Create 4-corner visual marker only when bracket.spr is available.
+	if( m_bHasTargetBracket )
+	{
+		for( int i = 0; i < 4; i++ )
+		{
+			CTargetSpot *pSpot = GetClassPtr( (CTargetSpot *)NULL );
+			pSpot->Spawn();
+			pSpot->SetTarget( pBest );
+			pSpot->SetOwner( this );
+			pSpot->SetCorner( i );
+			pSpot->SetLockTime( gpGlobals->time );
+			m_hTargetSpots[i] = pSpot;
+		}
+	}
 }
 
 void CBasePlayer::Ps2TrackTarget( void )
