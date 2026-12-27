@@ -56,6 +56,11 @@ static bool g_bPs2CrosshairsChecked = false;
 static const char *PS2_AUTOAIM_SPRITE = "sprites/lock.spr";
 static HSPRITE g_hPs2Autoaim = 0;
 static bool g_bPs2AutoaimChecked = false;
+// Global variables for PS2 autoaim rhombus (to be drawn in Draw() for additive blending)
+static HSPRITE g_hPs2Rhombus = 0;
+static wrect_t g_rcPs2Rhombus = {0,};
+static int g_iPs2RhombusColor[3] = {0,};
+static bool g_bPs2RhombusActive = false;
 
 static void PS2_ResetCrosshairs( void )
 {
@@ -63,6 +68,16 @@ static void PS2_ResetCrosshairs( void )
 	g_bPs2CrosshairsChecked = false;
 	g_hPs2Autoaim = 0;
 	g_bPs2AutoaimChecked = false;
+}
+
+static void PS2_ResetRhombus( void )
+{
+	g_hPs2Rhombus = 0;
+	g_rcPs2Rhombus = {0,};
+	g_iPs2RhombusColor[0] = 0;
+	g_iPs2RhombusColor[1] = 0;
+	g_iPs2RhombusColor[2] = 0;
+	g_bPs2RhombusActive = false;
 }
 
 static HSPRITE PS2_LoadAutoaim( void )
@@ -88,8 +103,8 @@ static HSPRITE PS2_LoadAutoaim( void )
 // sprite table has no autoaim entry (or no crosshair entry at all, such as
 // weapon_crowbar) still get the 34x34 lock.spr reticle. State: 2 = enemy,
 // 3 = ally, anything else = HUD colour.
-// Note: Uses additive blending (SPR_DrawAdditive) to match PS2 behavior
-// and allow the rhombus to be transparent over enemies.
+// Note: Stores rhombus state in globals (to be drawn in Draw() with SPR_DrawAdditive)
+// and clears the standard crosshair when active.
 static void PS2_ApplyAutoaimCrosshair( WEAPON *pWeapon, int iState )
 {
 	wrect_t nullrc = {0,};
@@ -117,6 +132,7 @@ static void PS2_ApplyAutoaimCrosshair( WEAPON *pWeapon, int iState )
 	if( !hAutoaim )
 	{
 		SetCrosshair( 0, nullrc, 0, 0, 0 );
+		g_bPs2RhombusActive = false;
 		return;
 	}
 
@@ -134,13 +150,16 @@ static void PS2_ApplyAutoaimCrosshair( WEAPON *pWeapon, int iState )
 		UnpackRGB( r, g, b, g_iHudColor );
 	}
 
-	// Draw PS2 autoaim rhombus with additive blending (transparent)
-	// Position at screen center
-	int cx = ScreenWidth / 2;
-	int cy = ScreenHeight / 2;
+	// Store rhombus state for drawing in Draw()
+	g_hPs2Rhombus = hAutoaim;
+	g_rcPs2Rhombus = rcAutoaim;
+	g_iPs2RhombusColor[0] = r;
+	g_iPs2RhombusColor[1] = g;
+	g_iPs2RhombusColor[2] = b;
+	g_bPs2RhombusActive = true;
 
-	SPR_Set( hAutoaim, r, g, b );
-	SPR_DrawAdditive( 0, cx, cy, &rcAutoaim );
+	// Clear the standard crosshair (engine will draw it, but we want only rhombus)
+	SetCrosshair( 0, nullrc, 0, 0, 0 );
 }
 
 static HSPRITE PS2_LoadCrosshairs( void )
@@ -485,6 +504,15 @@ int CHudAmmo::VidInit( void )
 
 	// PS2 crosshair sprite handle is invalid after a level change: reset and reload.
 	PS2_ResetCrosshairs();
+	PS2_ResetRhombus();
+
+	// Reset PS2 rhombus state
+	g_hPs2Rhombus = 0;
+	g_rcPs2Rhombus = {0,};
+	g_iPs2RhombusColor[0] = 0;
+	g_iPs2RhombusColor[1] = 0;
+	g_iPs2RhombusColor[2] = 0;
+	g_bPs2RhombusActive = false;
 
 	// If we've already loaded weapons, let's get new sprites
 	gWR.LoadAllWeaponSprites();
@@ -1097,6 +1125,15 @@ int CHudAmmo::Draw( float flTime )
 
 	if( !m_pWeapon )
 		return 0;
+
+	// PS2 autoaim rhombus: draw additively for transparency (like PS2 and lock-on brackets)
+	if( g_bPs2RhombusActive && g_hPs2Rhombus )
+	{
+		int cx = ScreenWidth / 2;
+		int cy = ScreenHeight / 2;
+		SPR_Set( g_hPs2Rhombus, g_iPs2RhombusColor[0], g_iPs2RhombusColor[1], g_iPs2RhombusColor[2] );
+		SPR_DrawAdditive( 0, cx, cy, &g_rcPs2Rhombus );
+	}
 
 	// PS2: fixed centre crosshair (the engine draws the autoaim reticle from
 	// SetCrosshair crosshairangle, this one stays at the screen centre).
