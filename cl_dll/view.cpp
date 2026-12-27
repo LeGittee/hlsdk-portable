@@ -91,6 +91,14 @@ qboolean v_resetCamera = 1;
 vec3_t v_client_aimangles;
 vec3_t g_ev_punchangle;
 
+// PS2 autoaim rhombus: camera state captured in V_CalcRefdef so the HUD can
+// position the reticle exactly like the engine's crosshair does (crosshair
+// angle + view angles); the client dll has no access to ref params after
+// the engine finishes with them.
+vec3_t g_vecPs2CrosshairAngle;
+vec3_t g_vecPs2ViewAngles;
+vec3_t g_vecPs2ViewOrg;
+
 cvar_t	*scr_ofsx;
 cvar_t	*scr_ofsy;
 cvar_t	*scr_ofsz;
@@ -1547,6 +1555,13 @@ void DLLEXPORT V_CalcRefdef( struct ref_params_s *pparams )
 	{
 		V_CalcNormalRefdef( pparams );
 	}
+
+	// Capture the final camera state for the PS2 autoaim rhombus (after any
+	// intermission / spectator / normal refdef, so the values are the final
+	// view angles and origin for this frame).
+	VectorCopy( pparams->crosshairangle, g_vecPs2CrosshairAngle );
+	VectorCopy( pparams->viewangles, g_vecPs2ViewAngles );
+	VectorCopy( pparams->vieworg, g_vecPs2ViewOrg );
 /*
 // Example of how to overlay the whole screen with red at 50 % alpha
 #define SF_TEST	1

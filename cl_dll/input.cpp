@@ -85,8 +85,8 @@ cvar_t	*cl_vsmoothing;
 bool			s_bPs2TargetLock = false;
 float	s_flPs2TargetX = 0.0f;
 float	s_flPs2TargetY = 0.0f;
-static float	s_flPs2TargetBottomZ = 0.0f;
-static float	s_flPs2TargetTopZ = 0.0f;
+float	s_flPs2TargetBottomZ = 0.0f;
+float	s_flPs2TargetTopZ = 0.0f;
 static float	s_flPs2TargetLastUpdate = 0.0f;
 
 void PS2_SetTargetLockData( float x, float y, float bottomZ, float topZ )

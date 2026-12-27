@@ -68,6 +68,15 @@ static bool g_bPs2RhombusActive = false;
 extern bool s_bPs2TargetLock;
 extern float s_flPs2TargetX;
 extern float s_flPs2TargetY;
+extern float s_flPs2TargetBottomZ;
+extern float s_flPs2TargetTopZ;
+
+// PS2 autoaim rhombus: camera state captured in V_CalcRefdef (view.cpp) so
+// the rhombus can be positioned like the engine crosshair (crosshairangle +
+// view angles) when there is no server lock-on target.
+extern vec3_t g_vecPs2CrosshairAngle;
+extern vec3_t g_vecPs2ViewAngles;
+extern vec3_t g_vecPs2ViewOrg;
 
 static void PS2_ResetCrosshairs( void )
 {
@@ -1133,60 +1142,59 @@ int CHudAmmo::Draw( float flTime )
 	if( !m_pWeapon )
 		return 0;
 
-	// PS2 autoaim rhombus: draw additively for transparency (like PS2 and lock-on brackets)
-	// The server sends target position in world coordinates; convert to screen coords.
-	// Center the sprite on the target point with -w/2, -h/2 offset.
+	// PS2 autoaim rhombus: draw additively for transparency (like PS2 and lock-on brackets).
+	// Position: on the server lock-on target when locked; otherwise along the aim
+	// direction (viewangles + crosshairangle, same math as the engine crosshair,
+	// CL_DrawCrosshair). Disappears immediately when no target is in the cone.
 	if( g_bPs2RhombusActive && g_hPs2Rhombus )
 	{
-		// Get target position from server (in world coordinates)
-		float targetX = s_flPs2TargetX;
-		float targetY = s_flPs2TargetY;
-		
-		// Fall back to screen center if no target position
-		if( targetX == 0.0f && targetY == 0.0f )
+		vec3_t target;
+		vec3_t screen;
+		bool bHasTarget = false;
+
+		if( s_bPs2TargetLock )
 		{
-			targetX = (float)ScreenWidth * 0.5f;
-			targetY = (float)ScreenHeight * 0.5f;
+			// Lock-on: target position from the server, Z at the middle of the
+			// server-sent vertical bounds.
+			target[0] = s_flPs2TargetX;
+			target[1] = s_flPs2TargetY;
+			target[2] = ( s_flPs2TargetBottomZ + s_flPs2TargetTopZ ) * 0.5f;
+			bHasTarget = true;
 		}
-		
-		// Convert world coordinates to screen coordinates
-		// Project target position to screen space
-		// Use view origin from GetLocalPlayer()
-		cl_entity_t *pLocal = gEngfuncs.GetLocalPlayer();
-		if( !pLocal )
+		else if( g_vecPs2CrosshairAngle[0] != 0.0f ||
+				 g_vecPs2CrosshairAngle[1] != 0.0f ||
+				 g_vecPs2CrosshairAngle[2] != 0.0f )
 		{
-			// Fallback to center if can't get player
+			// Passive autoaim: point one unit along viewangles + crosshairangle
+			// (same math as CL_DrawCrosshair).
+			vec3_t angles, forward;
+			VectorAdd( g_vecPs2ViewAngles, g_vecPs2CrosshairAngle, angles );
+			AngleVectors( angles, forward, NULL, NULL );
+			VectorAdd( g_vecPs2ViewOrg, forward, target );
+			bHasTarget = true;
+		}
+
+		if( !bHasTarget )
+		{
+			// No target in the cone: stop drawing and reset the target so the
+			// rhombus never sticks to an old target.
+			g_bPs2RhombusActive = false;
+		}
+		else if( gEngfuncs.pTriAPI->WorldToScreen( target, screen ) )
+		{
+			// Convert to logical screen coordinates using XPROJECT/YPROJECT
+			int sx = XPROJECT( screen[0] );
+			int sy = YPROJECT( screen[1] );
+
+			// Get sprite dimensions and center on target point
 			int w = g_rcPs2Rhombus.right - g_rcPs2Rhombus.left;
 			int h = g_rcPs2Rhombus.bottom - g_rcPs2Rhombus.top;
-			int cx = ScreenWidth / 2 - w / 2;
-			int cy = ScreenHeight / 2 - h / 2;
+			int cx = sx - w / 2;
+			int cy = sy - h / 2;
+
 			SPR_Set( g_hPs2Rhombus, g_iPs2RhombusColor[0], g_iPs2RhombusColor[1], g_iPs2RhombusColor[2] );
 			SPR_DrawAdditive( 0, cx, cy, &g_rcPs2Rhombus );
-			return 0;
 		}
-		
-		// Get eye position
-		vec3_t eye = pLocal->origin;
-		
-		// Create target point at same Z as eye for 2D projection
-		vec3_t target = { targetX, targetY, eye.z };
-		
-		// Project to screen
-		vec3_t screen;
-		gEngfuncs.pTriAPI->WorldToScreen( target, screen );
-		
-		// Convert to logical screen coordinates using XPROJECT/YPROJECT
-		int sx = XPROJECT( screen[0] );
-		int sy = YPROJECT( screen[1] );
-		
-		// Get sprite dimensions and center on target point
-		int w = g_rcPs2Rhombus.right - g_rcPs2Rhombus.left;
-		int h = g_rcPs2Rhombus.bottom - g_rcPs2Rhombus.top;
-		int cx = sx - w / 2;
-		int cy = sy - h / 2;
-		
-		SPR_Set( g_hPs2Rhombus, g_iPs2RhombusColor[0], g_iPs2RhombusColor[1], g_iPs2RhombusColor[2] );
-		SPR_DrawAdditive( 0, cx, cy, &g_rcPs2Rhombus );
 	}
 
 	// PS2: fixed centre crosshair (the engine draws the autoaim reticle from
