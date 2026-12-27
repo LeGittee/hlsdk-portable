@@ -82,9 +82,9 @@ cvar_t	*cl_vsmoothing;
 // PS2-style target lock: server sends the target position and vertical bounds,
 // and the client applies yaw lock + pitch clamping at client frame rate.
 // This keeps vertical look input free and avoids server fixangle resets.
-static bool		s_bPs2TargetLock = false;
-static float	s_flPs2TargetX = 0.0f;
-static float	s_flPs2TargetY = 0.0f;
+bool			s_bPs2TargetLock = false;
+float	s_flPs2TargetX = 0.0f;
+float	s_flPs2TargetY = 0.0f;
 static float	s_flPs2TargetBottomZ = 0.0f;
 static float	s_flPs2TargetTopZ = 0.0f;
 static float	s_flPs2TargetLastUpdate = 0.0f;
