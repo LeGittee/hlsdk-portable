@@ -62,6 +62,11 @@ static wrect_t g_rcPs2Rhombus = {0,};
 static int g_iPs2RhombusColor[3] = {0,};
 static bool g_bPs2RhombusActive = false;
 
+// PS2 target lock variables (from input.cpp) - used for rhombus positioning
+extern bool s_bPs2TargetLock;
+extern float s_flPs2TargetX;
+extern float s_flPs2TargetY;
+
 static void PS2_ResetCrosshairs( void )
 {
 	g_hPs2Crosshairs = 0;
@@ -1127,12 +1132,26 @@ int CHudAmmo::Draw( float flTime )
 		return 0;
 
 	// PS2 autoaim rhombus: draw additively for transparency (like PS2 and lock-on brackets)
-	// The rhombus is shown at screen center when on-target (iState > 1 in PS2_ApplyAutoaimCrosshair).
-	// Weapons without their own autoaim entry (e.g. crowbar) fall back to lock.spr.
+	// Draw at target position (from server Ps2Target message) when available, otherwise screen center.
+	// Center the sprite on the target point with -w/2, -h/2 offset.
 	if( g_bPs2RhombusActive && g_hPs2Rhombus )
 	{
-		int cx = ScreenWidth / 2;
-		int cy = ScreenHeight / 2;
+		// Use target position from server if available
+		float targetX = s_flPs2TargetX;
+		float targetY = s_flPs2TargetY;
+		
+		// Fall back to screen center if no target position
+		if( targetX == 0.0f && targetY == 0.0f )
+		{
+			targetX = (float)ScreenWidth;
+			targetY = (float)ScreenHeight;
+		}
+		
+		// Get sprite dimensions and center on target point
+		int w = g_rcPs2Rhombus.right - g_rcPs2Rhombus.left;
+		int h = g_rcPs2Rhombus.bottom - g_rcPs2Rhombus.top;
+		int cx = (int)(targetX - w * 0.5f);
+		int cy = (int)(targetY - h * 0.5f);
 		
 		SPR_Set( g_hPs2Rhombus, g_iPs2RhombusColor[0], g_iPs2RhombusColor[1], g_iPs2RhombusColor[2] );
 		SPR_DrawAdditive( 0, cx, cy, &g_rcPs2Rhombus );
