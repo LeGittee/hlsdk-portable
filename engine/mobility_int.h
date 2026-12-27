@@ -27,10 +27,11 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 For more information, please refer to <http://unlicense.org/>
 */
+
 #pragma once
-#if !defined(MOBILITY_INT_H)
+#ifndef MOBILITY_INT_H
 #define MOBILITY_INT_H
-#if __cplusplus
+#ifdef __cplusplus
 extern "C" {
 #endif
 
@@ -49,6 +50,12 @@ extern "C" {
 #define TOUCH_FL_DRAW_ADDITIVE	(1U << 7)
 #define TOUCH_FL_STROKE			(1U << 8)
 #define TOUCH_FL_PRECISION		(1U << 9)
+
+// Opt-in circular movement stick and thumb rendering for _joy.
+#define TOUCH_FL_STICK			(1U << 11)
+
+// +command alternates between +command and -command on each press
+#define TOUCH_FL_COMMAND_LATCH	(1U << 12)
 
 // flags for COM_ParseFileSafe
 #define PFILE_IGNOREBRACKET (1<<0)
@@ -110,7 +117,7 @@ typedef struct mobile_engfuncs_s
 // returns 0 on no error otherwise error
 typedef int (*pfnMobilityInterface)( mobile_engfuncs_t *gMobileEngfuncs );
 
-#if __cplusplus
+#ifdef __cplusplus
 }
 #endif
 #endif
