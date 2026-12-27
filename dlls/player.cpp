@@ -3533,17 +3533,19 @@ static bool Ps2TargetVisible( CBaseEntity *pViewer, CBaseEntity *pTarget )
 	return tr.flFraction == 1.0f || tr.pHit == ENT( pTarget->pev );
 }
 
-// PS2: scan the lock-on cone (dot >= 0.75 against the view forward, within
-// 1500 units) for the best visible target. Returns the target entity (or
-// NULL) and sets *pOnTarget to 1 (no target), 2 (enemy) or 3 (ally). Used
-// by Ps2AcquireTarget for lock-on, and by GetAutoaimVector to light up the
-// passive auto-aim rhombus in the same cone without locking the aim.
+// PS2: scan the narrow auto-aim cone for the best visible target. The cone
+// is exactly the one used by GetAutoaimVector/AutoaimDeflection: the
+// (right + 0.5*up) angular deviation (distance-scaled with flDist = 2048)
+// must be <= AUTOAIM_10DEGREES, within 1500 units. Returns the target
+// entity (or NULL) and sets *pOnTarget to 1 (no target), 2 (enemy) or 3
+// (ally). Used by Ps2AcquireTarget for manual lock-on so lock-on stays
+// consistent with the passive auto-aim rhombus (same narrow cone).
 static CBaseEntity *Ps2FindLockOnTarget( CBasePlayer *pPlayer, int &pOnTarget )
 {
 	pOnTarget = 1;
 
 	CBaseEntity *pBest = NULL;
-	float bestDot = 0.75f;
+	float bestDot = AUTOAIM_10DEGREES;
 
 	UTIL_MakeVectors( pPlayer->pev->v_angle );
 	Vector vecSrc = pPlayer->EyePosition();
@@ -3586,18 +3588,28 @@ static CBaseEntity *Ps2FindLockOnTarget( CBasePlayer *pPlayer, int &pOnTarget )
 			continue;
 
 		dir = dir * ( 1.0f / dist );
-		float dot = DotProduct( gpGlobals->v_forward, dir );
-		if( dot < bestDot )
+
+		// Same narrow cone as AutoaimDeflection: the (right + 0.5*up) angular
+		// deviation, distance-scaled with flDist = 2048, must be <= AUTOAIM_10DEGREES.
+		if( DotProduct( dir, gpGlobals->v_forward ) < 0 )
 			continue;
 
-		// prefer higher dot (closer to crosshair), then closer distance
+		float dot = fabsf( DotProduct( dir, gpGlobals->v_right ) )
+			+ fabsf( DotProduct( dir, gpGlobals->v_up ) ) * 0.5f;
+		dot *= 1.0f + 0.2f * ( dist / 2048.0f );
+		if( dot > bestDot )
+			continue;
+
+		// prefer lower deviation (closer to crosshair), then closer distance
 		if( pBest != NULL )
 		{
 			Vector prevDir = pBest->Center() - vecSrc;
 			float prevDist = prevDir.Length();
 			Vector prevN = prevDist > 0.001f ? prevDir * ( 1.0f / prevDist ) : g_vecZero;
-			float prevDot = DotProduct( gpGlobals->v_forward, prevN );
-			if( dot < prevDot + 0.01f && dist >= prevDist )
+			float prevDot = fabsf( DotProduct( prevN, gpGlobals->v_right ) )
+				+ fabsf( DotProduct( prevN, gpGlobals->v_up ) ) * 0.5f;
+			prevDot *= 1.0f + 0.2f * ( prevDist / 2048.0f );
+			if( dot > prevDot - 0.01f && dist >= prevDist )
 				continue;
 		}
 
@@ -5175,20 +5187,6 @@ Vector CBasePlayer::GetAutoaimVector( float flDelta )
 			angles = UTIL_VecToAngles( bestGunDir );
 			angles.x = -angles.x;
 			angles = angles - pev->v_angle;
-		}
-		else
-		{
-			// PS2: widen passive detection to the lock-on cone (dot >= 0.75,
-			// within 1500 units). If the cone sees a target the gun scan
-			// missed, mark it on-target so the client rhombus lights up,
-			// without changing the aim direction (no yaw lock, no brackets).
-			int iOnTarget;
-			CBaseEntity *pConeTarget = Ps2FindLockOnTarget( this, iOnTarget );
-			if( pConeTarget )
-			{
-				m_hAutoAimTarget = pConeTarget;
-				m_fOnTarget = iOnTarget;
-			}
 		}
 	}
 
