@@ -1178,8 +1178,13 @@ int CHudAmmo::Draw( float flTime )
 			// as CL_DrawCrosshair). Use 256 units so the point stays in front of
 			// the near plane (znear = 4.0); one unit would make WorldToScreen
 			// fail and skip the draw entirely.
+			// Note: crosshairangle[0] (pitch) is sign-flipped on the server
+			// (SET_CROSSHAIRANGLE sends viewPitch - targetPitch), so it must
+			// be subtracted here; yaw/roll are plain offsets and are added.
 			vec3_t angles, forward, point, screen;
-			VectorAdd( g_vecPs2ViewAngles, g_vecPs2CrosshairAngle, angles );
+			angles[0] = g_vecPs2ViewAngles[0] - g_vecPs2CrosshairAngle[0];
+			angles[1] = g_vecPs2ViewAngles[1] + g_vecPs2CrosshairAngle[1];
+			angles[2] = g_vecPs2ViewAngles[2] + g_vecPs2CrosshairAngle[2];
 			AngleVectors( angles, forward, NULL, NULL );
 			VectorMA( g_vecPs2ViewOrg, 256.0f, forward, point );
 			if( !gEngfuncs.pTriAPI->WorldToScreen( point, screen ) )
