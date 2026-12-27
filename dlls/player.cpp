@@ -3533,26 +3533,25 @@ static bool Ps2TargetVisible( CBaseEntity *pViewer, CBaseEntity *pTarget )
 	return tr.flFraction == 1.0f || tr.pHit == ENT( pTarget->pev );
 }
 
-void CBasePlayer::Ps2AcquireTarget( void )
+// PS2: scan the lock-on cone (dot >= 0.75 against the view forward, within
+// 1500 units) for the best visible target. Returns the target entity (or
+// NULL) and sets *pOnTarget to 1 (no target), 2 (enemy) or 3 (ally). Used
+// by Ps2AcquireTarget for lock-on, and by GetAutoaimVector to light up the
+// passive auto-aim rhombus in the same cone without locking the aim.
+static CBaseEntity *Ps2FindLockOnTarget( CBasePlayer *pPlayer, int &pOnTarget )
 {
-	if( m_hTargetedEnemy != NULL )
-	{
-		bool bWasAlive = m_hTargetedEnemy->IsAlive();
-		Ps2ReleaseTarget();
-		if( bWasAlive )
-			return;
-	}
+	pOnTarget = 1;
 
 	CBaseEntity *pBest = NULL;
 	float bestDot = 0.75f;
 
-	UTIL_MakeVectors( pev->v_angle );
-	Vector vecSrc = EyePosition();
+	UTIL_MakeVectors( pPlayer->pev->v_angle );
+	Vector vecSrc = pPlayer->EyePosition();
 
 	CBaseEntity *pEntity = NULL;
 	while( ( pEntity = UTIL_FindEntityInSphere( pEntity, vecSrc, 1500.0f ) ) != NULL )
 	{
-		if( pEntity == this )
+		if( pEntity == pPlayer )
 			continue;
 
 		bool bGunTarget = Ps2IsGunTargetEntity( pEntity );
@@ -3574,11 +3573,11 @@ void CBasePlayer::Ps2AcquireTarget( void )
 				continue;
 			if( Ps2IsExcludedTarget( pEntity ) )
 				continue;
-			if( IRelationship( pEntity ) == R_AL )
+			if( pPlayer->IRelationship( pEntity ) == R_AL )
 				continue;
 		}
 
-		if( !Ps2TargetVisible( this, pEntity ) )
+		if( !Ps2TargetVisible( pPlayer, pEntity ) )
 			continue;
 
 		Vector dir = pEntity->Center() - vecSrc;
@@ -3607,36 +3606,44 @@ void CBasePlayer::Ps2AcquireTarget( void )
 	}
 
 	if( pBest == NULL )
+		return NULL;
+
+	if( Ps2IsGunTargetEntity( pBest ) )
+	{
+		pOnTarget = 2;
+	}
+	else if( pBest->MyMonsterPointer() )
+	{
+		pOnTarget = 2;
+		if( ((CBaseMonster *)pBest)->IRelationship( pPlayer ) < 0 )
+			pOnTarget = 3;
+	}
+
+	return pBest;
+}
+
+void CBasePlayer::Ps2AcquireTarget( void )
+{
+	if( m_hTargetedEnemy != NULL )
+	{
+		bool bWasAlive = m_hTargetedEnemy->IsAlive();
+		Ps2ReleaseTarget();
+		if( bWasAlive )
+			return;
+	}
+
+	int iOnTarget;
+	CBaseEntity *pBest = Ps2FindLockOnTarget( this, iOnTarget );
+	if( pBest == NULL )
 		return;
 
 	m_hTargetedEnemy = pBest;
 	m_hAutoAimTarget = pBest;
+	m_fOnTarget = iOnTarget;
 
-	if( Ps2IsGunTargetEntity( pBest ) )
-	{
-		m_fOnTarget = 2;
-	}
-	else if( pBest->MyMonsterPointer() )
-	{
-		m_fOnTarget = 2;
-		if( ((CBaseMonster *)pBest)->IRelationship( this ) < 0 )
-			m_fOnTarget = 3;
-	}
-
-	// Create 4-corner visual marker only when bracket.spr is available.
-	if( m_bHasTargetBracket )
-	{
-		for( int i = 0; i < 4; i++ )
-		{
-			CTargetSpot *pSpot = GetClassPtr( (CTargetSpot *)NULL );
-			pSpot->Spawn();
-			pSpot->SetTarget( pBest );
-			pSpot->SetOwner( this );
-			pSpot->SetCorner( i );
-			pSpot->SetLockTime( gpGlobals->time );
-			m_hTargetSpots[i] = pSpot;
-		}
-	}
+	// The lock-on visual is now the constant-size 2D HUD rhombus drawn on the
+	// client (PS2_ApplyAutoaimCrosshair); the distance-scaling 3D bracket.spr
+	// corner markers (CTargetSpot) are no longer spawned.
 }
 
 void CBasePlayer::Ps2TrackTarget( void )
@@ -5157,6 +5164,20 @@ Vector CBasePlayer::GetAutoaimVector( float flDelta )
 			angles = UTIL_VecToAngles( bestGunDir );
 			angles.x = -angles.x;
 			angles = angles - pev->v_angle;
+		}
+		else
+		{
+			// PS2: widen passive detection to the lock-on cone (dot >= 0.75,
+			// within 1500 units). If the cone sees a target the gun scan
+			// missed, mark it on-target so the client rhombus lights up,
+			// without changing the aim direction (no yaw lock, no brackets).
+			int iOnTarget;
+			CBaseEntity *pConeTarget = Ps2FindLockOnTarget( this, iOnTarget );
+			if( pConeTarget )
+			{
+				m_hAutoAimTarget = pConeTarget;
+				m_fOnTarget = iOnTarget;
+			}
 		}
 	}
 
