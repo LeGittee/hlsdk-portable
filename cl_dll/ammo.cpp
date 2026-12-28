@@ -1197,14 +1197,27 @@ int CHudAmmo::Draw( float flTime )
 			}
 		}
 
-		// Get sprite dimensions and center on the target point
-		int w = g_rcPs2Rhombus.right - g_rcPs2Rhombus.left;
-		int h = g_rcPs2Rhombus.bottom - g_rcPs2Rhombus.top;
-		int cx = sx - w / 2;
-		int cy = sy - h / 2;
+		// PS2: draw the autoaim rhombus at 2x size. When prc is given,
+		// SPR_DrawGeneric takes the final draw size from prc and uses
+		// width/height only to normalize texcoords against the full sprite
+		// sheet; double both the sub-rect and the full sprite dimensions so
+		// the UVs stay identical while the rect is drawn twice as large.
+		int iSprW = SPR_Width( g_hPs2Rhombus, 0 );
+		int iSprH = SPR_Height( g_hPs2Rhombus, 0 );
+		wrect_t rc2;
+		rc2.left = g_rcPs2Rhombus.left * 2;
+		rc2.top = g_rcPs2Rhombus.top * 2;
+		rc2.right = g_rcPs2Rhombus.right * 2;
+		rc2.bottom = g_rcPs2Rhombus.bottom * 2;
+		int w2 = rc2.right - rc2.left;
+		int h2 = rc2.bottom - rc2.top;
+		int cx = sx - w2 / 2;
+		int cy = sy - h2 / 2;
 
 		SPR_Set( g_hPs2Rhombus, g_iPs2RhombusColor[0], g_iPs2RhombusColor[1], g_iPs2RhombusColor[2] );
-		SPR_DrawAdditive( 0, cx, cy, &g_rcPs2Rhombus );
+		gEngfuncs.pTriAPI->RenderMode( kRenderTransAdd );
+		gEngfuncs.pfnSPR_DrawGeneric( 0, cx, cy, &rc2, 0, 0, iSprW * 2, iSprH * 2 );
+		gEngfuncs.pTriAPI->RenderMode( kRenderNormal );
 	}
 
 	// PS2: fixed centre crosshair (the engine draws the autoaim reticle from
