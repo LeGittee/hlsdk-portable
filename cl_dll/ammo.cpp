@@ -1215,10 +1215,26 @@ int CHudAmmo::Draw( float flTime )
 		m_pWeapon->rcCrosshair.right > m_pWeapon->rcCrosshair.left &&
 		m_pWeapon->rcCrosshair.bottom > m_pWeapon->rcCrosshair.top )
 	{
-		int cx = ScreenWidth / 2 - ( m_pWeapon->rcCrosshair.right - m_pWeapon->rcCrosshair.left ) / 2;
-		int cy = ScreenHeight / 2 - ( m_pWeapon->rcCrosshair.bottom - m_pWeapon->rcCrosshair.top ) / 2;
+		// PS2: draw the weapon reticle at 2x size. When prc is given,
+		// SPR_DrawGeneric takes the final draw size from prc and uses
+		// width/height only to normalize texcoords against the full sprite
+		// sheet; double both the sub-rect and the full sprite dimensions so
+		// the UVs stay identical while the rect is drawn twice as large.
+		int iSprW = SPR_Width( m_pWeapon->hCrosshair, 0 );
+		int iSprH = SPR_Height( m_pWeapon->hCrosshair, 0 );
+		wrect_t rc2;
+		rc2.left = m_pWeapon->rcCrosshair.left * 2;
+		rc2.top = m_pWeapon->rcCrosshair.top * 2;
+		rc2.right = m_pWeapon->rcCrosshair.right * 2;
+		rc2.bottom = m_pWeapon->rcCrosshair.bottom * 2;
+		int w2 = rc2.right - rc2.left;
+		int h2 = rc2.bottom - rc2.top;
+		int cx = ScreenWidth / 2 - w2 / 2;
+		int cy = ScreenHeight / 2 - h2 / 2;
 		SPR_Set( m_pWeapon->hCrosshair, 255, 255, 255 );
-		SPR_DrawHoles( 0, cx, cy, &m_pWeapon->rcCrosshair );
+		gEngfuncs.pTriAPI->RenderMode( kRenderTransColor );
+		gEngfuncs.pfnSPR_DrawGeneric( 0, cx, cy, &rc2, 0, 0, iSprW * 2, iSprH * 2 );
+		gEngfuncs.pTriAPI->RenderMode( kRenderNormal );
 	}
 
 	WEAPON *pw = m_pWeapon; // shorthand
