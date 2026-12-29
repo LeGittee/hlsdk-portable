@@ -63,6 +63,7 @@ static HSPRITE g_hPs2Rhombus = 0;
 static wrect_t g_rcPs2Rhombus = {0,};
 static int g_iPs2RhombusColor[3] = {0,};
 static bool g_bPs2RhombusActive = false;
+static cvar_t *g_pCvarPs2Crosshair2x = NULL;
 
 // PS2 target lock variables (from input.cpp) - used for rhombus positioning
 extern bool s_bPs2TargetLock;
@@ -480,6 +481,12 @@ int CHudAmmo::Init( void )
 
 	CVAR_CREATE( "hud_drawhistory_time", HISTORY_DRAW_TIME, 0 );
 	CVAR_CREATE( "hud_fastswitch", "0", FCVAR_ARCHIVE );		// controls whether or not weapons can be selected in one keypress
+
+	bool bHasPs2Assets = ( PS2_LoadCrosshairs() != 0 || PS2_LoadAutoaim() != 0 );
+	const char *pszGameDir = gEngfuncs.pfnGetGameDirectory();
+	if( pszGameDir && !stricmp( pszGameDir, "decay" ) )
+		bHasPs2Assets = true;
+	g_pCvarPs2Crosshair2x = CVAR_CREATE( "cl_ps2_crosshair_2x", bHasPs2Assets ? "1" : "0", FCVAR_ARCHIVE );
 
 	m_iFlags |= HUD_ACTIVE; //!!!
 
@@ -1197,27 +1204,40 @@ int CHudAmmo::Draw( float flTime )
 			}
 		}
 
-		// PS2: draw the autoaim rhombus at 2x size. When prc is given,
-		// SPR_DrawGeneric takes the final draw size from prc and uses
-		// width/height only to normalize texcoords against the full sprite
-		// sheet; double both the sub-rect and the full sprite dimensions so
-		// the UVs stay identical while the rect is drawn twice as large.
-		int iSprW = SPR_Width( g_hPs2Rhombus, 0 );
-		int iSprH = SPR_Height( g_hPs2Rhombus, 0 );
-		wrect_t rc2;
-		rc2.left = g_rcPs2Rhombus.left * 2;
-		rc2.top = g_rcPs2Rhombus.top * 2;
-		rc2.right = g_rcPs2Rhombus.right * 2;
-		rc2.bottom = g_rcPs2Rhombus.bottom * 2;
-		int w2 = rc2.right - rc2.left;
-		int h2 = rc2.bottom - rc2.top;
-		int cx = sx - w2 / 2;
-		int cy = sy - h2 / 2;
+		int scale = ( g_pCvarPs2Crosshair2x && g_pCvarPs2Crosshair2x->value != 0.0f ) ? 2 : 1;
 
 		SPR_Set( g_hPs2Rhombus, g_iPs2RhombusColor[0], g_iPs2RhombusColor[1], g_iPs2RhombusColor[2] );
-		gEngfuncs.pTriAPI->RenderMode( kRenderTransAdd );
-		gEngfuncs.pfnSPR_DrawGeneric( 0, cx, cy, &rc2, 0, 0, iSprW * 2, iSprH * 2 );
-		gEngfuncs.pTriAPI->RenderMode( kRenderNormal );
+		if( scale == 2 )
+		{
+			// PS2: draw the autoaim rhombus at 2x size. When prc is given,
+			// SPR_DrawGeneric takes the final draw size from prc and uses
+			// width/height only to normalize texcoords against the full sprite
+			// sheet; double both the sub-rect and the full sprite dimensions so
+			// the UVs stay identical while the rect is drawn twice as large.
+			int iSprW = SPR_Width( g_hPs2Rhombus, 0 );
+			int iSprH = SPR_Height( g_hPs2Rhombus, 0 );
+			wrect_t rc2;
+			rc2.left = g_rcPs2Rhombus.left * 2;
+			rc2.top = g_rcPs2Rhombus.top * 2;
+			rc2.right = g_rcPs2Rhombus.right * 2;
+			rc2.bottom = g_rcPs2Rhombus.bottom * 2;
+			int w2 = rc2.right - rc2.left;
+			int h2 = rc2.bottom - rc2.top;
+			int cx = sx - w2 / 2;
+			int cy = sy - h2 / 2;
+
+			gEngfuncs.pTriAPI->RenderMode( kRenderTransAdd );
+			gEngfuncs.pfnSPR_DrawGeneric( 0, cx, cy, &rc2, 0, 0, iSprW * 2, iSprH * 2 );
+			gEngfuncs.pTriAPI->RenderMode( kRenderNormal );
+		}
+		else
+		{
+			int w = g_rcPs2Rhombus.right - g_rcPs2Rhombus.left;
+			int h = g_rcPs2Rhombus.bottom - g_rcPs2Rhombus.top;
+			int cx = sx - w / 2;
+			int cy = sy - h / 2;
+			SPR_DrawAdditive( 0, cx, cy, &g_rcPs2Rhombus );
+		}
 	}
 
 	// PS2: fixed centre crosshair (the engine draws the autoaim reticle from
@@ -1228,26 +1248,38 @@ int CHudAmmo::Draw( float flTime )
 		m_pWeapon->rcCrosshair.right > m_pWeapon->rcCrosshair.left &&
 		m_pWeapon->rcCrosshair.bottom > m_pWeapon->rcCrosshair.top )
 	{
-		// PS2: draw the weapon reticle at 2x size. When prc is given,
-		// SPR_DrawGeneric takes the final draw size from prc and uses
-		// width/height only to normalize texcoords against the full sprite
-		// sheet; double both the sub-rect and the full sprite dimensions so
-		// the UVs stay identical while the rect is drawn twice as large.
-		int iSprW = SPR_Width( m_pWeapon->hCrosshair, 0 );
-		int iSprH = SPR_Height( m_pWeapon->hCrosshair, 0 );
-		wrect_t rc2;
-		rc2.left = m_pWeapon->rcCrosshair.left * 2;
-		rc2.top = m_pWeapon->rcCrosshair.top * 2;
-		rc2.right = m_pWeapon->rcCrosshair.right * 2;
-		rc2.bottom = m_pWeapon->rcCrosshair.bottom * 2;
-		int w2 = rc2.right - rc2.left;
-		int h2 = rc2.bottom - rc2.top;
-		int cx = ScreenWidth / 2 - w2 / 2;
-		int cy = ScreenHeight / 2 - h2 / 2;
+		int scale = ( g_pCvarPs2Crosshair2x && g_pCvarPs2Crosshair2x->value != 0.0f ) ? 2 : 1;
 		SPR_Set( m_pWeapon->hCrosshair, 255, 255, 255 );
-		gEngfuncs.pTriAPI->RenderMode( kRenderTransColor );
-		gEngfuncs.pfnSPR_DrawGeneric( 0, cx, cy, &rc2, 0, 0, iSprW * 2, iSprH * 2 );
-		gEngfuncs.pTriAPI->RenderMode( kRenderNormal );
+		if( scale == 2 )
+		{
+			// PS2: draw the weapon reticle at 2x size. When prc is given,
+			// SPR_DrawGeneric takes the final draw size from prc and uses
+			// width/height only to normalize texcoords against the full sprite
+			// sheet; double both the sub-rect and the full sprite dimensions so
+			// the UVs stay identical while the rect is drawn twice as large.
+			int iSprW = SPR_Width( m_pWeapon->hCrosshair, 0 );
+			int iSprH = SPR_Height( m_pWeapon->hCrosshair, 0 );
+			wrect_t rc2;
+			rc2.left = m_pWeapon->rcCrosshair.left * 2;
+			rc2.top = m_pWeapon->rcCrosshair.top * 2;
+			rc2.right = m_pWeapon->rcCrosshair.right * 2;
+			rc2.bottom = m_pWeapon->rcCrosshair.bottom * 2;
+			int w2 = rc2.right - rc2.left;
+			int h2 = rc2.bottom - rc2.top;
+			int cx = ScreenWidth / 2 - w2 / 2;
+			int cy = ScreenHeight / 2 - h2 / 2;
+			gEngfuncs.pTriAPI->RenderMode( kRenderTransColor );
+			gEngfuncs.pfnSPR_DrawGeneric( 0, cx, cy, &rc2, 0, 0, iSprW * 2, iSprH * 2 );
+			gEngfuncs.pTriAPI->RenderMode( kRenderNormal );
+		}
+		else
+		{
+			int w = m_pWeapon->rcCrosshair.right - m_pWeapon->rcCrosshair.left;
+			int h = m_pWeapon->rcCrosshair.bottom - m_pWeapon->rcCrosshair.top;
+			int cx = ScreenWidth / 2 - w / 2;
+			int cy = ScreenHeight / 2 - h / 2;
+			SPR_DrawHoles( 0, cx, cy, &m_pWeapon->rcCrosshair );
+		}
 	}
 
 	WEAPON *pw = m_pWeapon; // shorthand
