@@ -212,8 +212,9 @@ void CTargetSpot::TrackThink( void )
 		- forward2D * 16.0f;
 	UTIL_SetOrigin( pev, cornerPos );
 
-	// VP_PARALLEL_UPRIGHT billboard: engine faces camera on Z axis; roll orients bracket corner outward.
-	// bracket.spr bitmap points to top-left (corner 0) by default.
+	// Client forces bracket.spr to SPR_FWD_PARALLEL so pev->angles[ROLL]
+	// orients each corner outward. bracket.spr bitmap points to top-left
+	// (corner 0) by default.
 	float baseRoll = 0.0f;
 	float roll = baseRoll - ( (float)m_iCorner * 90.0f );
 	pev->angles.x = 0.0f;
@@ -5120,7 +5121,7 @@ Vector CBasePlayer::GetAutoaimVector( float flDelta )
 	// and trace to their VecBModelOrigin while ignoring the player edict (same
 	// as Ps2TargetVisible): walls and glass still block, hitting the target
 	// brush itself validates the line of sight.
-	if( g_psv_aim->value != 0 && !(CBaseEntity *)m_hTargetedEnemy
+	if( !(CBaseEntity *)m_hTargetedEnemy
 		&& !(CBaseEntity *)m_hAutoAimTarget )
 	{
 		CBaseEntity *pCandidates[512];
@@ -5239,17 +5240,16 @@ Vector CBasePlayer::GetAutoaimVector( float flDelta )
 	}
 	m_vecAutoAimPrev = m_vecAutoAim;
 
-	// Don't send across network if sv_aim is 0
-	if( g_psv_aim->value != 0 )
+	// PS2: the HUD reticle tracking (crosshairangle) must stay active even
+	// when sv_aim is 0; it does not change the firing direction, which is
+	// always pev->v_angle + pev->punchangle.
+	if( m_vecAutoAim.x != m_lastx ||
+		 m_vecAutoAim.y != m_lasty )
 	{
-		if( m_vecAutoAim.x != m_lastx ||
-			 m_vecAutoAim.y != m_lasty )
-		{
-			SET_CROSSHAIRANGLE( edict(), -m_vecAutoAim.x, m_vecAutoAim.y );
+		SET_CROSSHAIRANGLE( edict(), -m_vecAutoAim.x, m_vecAutoAim.y );
 
-			m_lastx = m_vecAutoAim.x;
-			m_lasty = m_vecAutoAim.y;
-		}
+		m_lastx = m_vecAutoAim.x;
+		m_lasty = m_vecAutoAim.y;
 	}
 
 	UTIL_MakeVectors( pev->v_angle + pev->punchangle );
@@ -5269,13 +5269,8 @@ Vector CBasePlayer::AutoaimDeflection( Vector &vecSrc, float flDist, float flDel
 	edict_t		*bestent;
 	TraceResult tr;
 
-	if( g_psv_aim->value == 0 )
-	{
-		if( !(CBaseEntity *)m_hTargetedEnemy )
-			m_fOnTarget = TRUE;
-		return g_vecZero;
-	}
-
+	// PS2: passive target tracking and on-target colour (m_fOnTarget 2/3)
+	// remain available when sv_aim is 0; they only drive the HUD reticle.
 	if( (CBaseEntity *)m_hTargetedEnemy && Ps2IsExcludedTarget( (CBaseEntity *)m_hTargetedEnemy ) )
 		Ps2ReleaseTarget();
 

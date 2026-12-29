@@ -19,6 +19,22 @@
 #include "pm_defs.h"
 #include "pmtrace.h"	
 #include "pm_shared.h"
+#include "com_model.h"
+#include "sprite.h"
+
+// Runtime sprite header as stored in model_t.cache.data by the engine.
+// Keep in sync with common/com_model.h (msprite_t).
+typedef struct
+{
+	short	type;
+	short	texFormat;
+	int	maxwidth;
+	int	maxheight;
+	int	numframes;
+	int	radius;
+	int	facecull;
+	int	synctype;
+} ps2_msprite_t;
 
 void Game_AddObjects( void );
 
@@ -68,6 +84,20 @@ int DLLEXPORT HUD_AddEntity( int type, struct cl_entity_s *ent, const char *mode
 		if( (	g_iUser1 == OBS_IN_EYE || gHUD.m_Spectator.m_pip->value == INSET_IN_EYE ) &&
 				ent->index == g_iUser2 )
 			return 0;	// don't draw the player we are following in eye
+	}
+
+	// PS2 lock-on brackets: bracket.spr is authored as
+	// SPR_FWD_PARALLEL_UPRIGHT (type 0), which ignores entity roll in
+	// R_DrawSpriteModel. CTargetSpot rotates the four corners via
+	// pev->angles[ROLL], so force the shared model to SPR_FWD_PARALLEL (2),
+	// where the renderer applies roll as SPR_FWD_PARALLEL_ORIENTED.
+	if( ent && ent->model && ent->model->type == mod_sprite &&
+		ent->model->cache.data != NULL && modelname != NULL &&
+		!stricmp( modelname, "sprites/bracket.spr" ) )
+	{
+		ps2_msprite_t *psprite = (ps2_msprite_t *)ent->model->cache.data;
+		if( psprite->type != SPR_FWD_PARALLEL )
+			psprite->type = SPR_FWD_PARALLEL;
 	}
 
 	return 1;
