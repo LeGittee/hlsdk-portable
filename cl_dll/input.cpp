@@ -743,6 +743,14 @@ void IN_Impulse( void )
 	in_impulse = atoi( gEngfuncs.Cmd_Argv( 1 ) );
 }
 
+void IN_ForceCenterView( void )
+{
+	vec3_t viewangles;
+	gEngfuncs.GetViewAngles( (float *)viewangles );
+	viewangles[PITCH] = 0.0f;
+	gEngfuncs.SetViewAngles( (float *)viewangles );
+}
+
 void IN_ScoreDown( void )
 {
 	KeyDown( &in_score );
@@ -1212,6 +1220,8 @@ void InitInput( void )
 	gEngfuncs.pfnAddCommand( "-graph", IN_GraphUp );
 	gEngfuncs.pfnAddCommand( "+break", IN_BreakDown );
 	gEngfuncs.pfnAddCommand( "-break", IN_BreakUp );
+	gEngfuncs.pfnAddCommand( "force_centerview", IN_ForceCenterView );
+	gEngfuncs.pfnAddCommand( "centerview", IN_ForceCenterView );
 
 	lookstrafe		= gEngfuncs.pfnRegisterVariable( "lookstrafe", "0", FCVAR_ARCHIVE );
 	lookspring		= gEngfuncs.pfnRegisterVariable( "lookspring", "0", FCVAR_ARCHIVE );
